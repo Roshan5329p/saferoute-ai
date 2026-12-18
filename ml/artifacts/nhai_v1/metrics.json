@@ -1,0 +1,458 @@
+{
+  "model_version": "nhai_v1.0.0",
+  "selected_algorithm": "decision_tree",
+  "selection_criterion": "0.7 * spatial_group_cv_macro_f1 + 0.3 * spatial_group_cv_high_recall (train-only CV)",
+  "split_summary": {
+    "train_rows": 3247,
+    "train_years": "2013-2018",
+    "test_rows": 805,
+    "test_years": "2022-2023",
+    "train_class_counts": {
+      "LOW": 1759,
+      "MEDIUM": 1213,
+      "HIGH": 275
+    },
+    "test_class_counts": {
+      "LOW": 491,
+      "MEDIUM": 237,
+      "HIGH": 77
+    }
+  },
+  "candidate_models": {
+    "decision_tree": {
+      "tuned_params": {
+        "max_depth": 6,
+        "min_samples_leaf": 5
+      },
+      "cv_metrics": {
+        "spatial_group_cv_macro_f1": 0.3491,
+        "spatial_group_cv_high_recall": 0.3493,
+        "stratified_cv_macro_f1": 0.3338,
+        "stratified_cv_high_recall": 0.3055,
+        "selection_score": 0.3492
+      },
+      "temporal_test_metrics": {
+        "accuracy": 0.3168,
+        "macro_f1": 0.2737,
+        "weighted_f1": 0.3101,
+        "roc_auc_ovr_macro": 0.5545,
+        "high_risk_recall": 0.2078,
+        "per_class": {
+          "LOW": {
+            "precision": 0.7417,
+            "recall": 0.1813,
+            "f1": 0.2913,
+            "support": 491
+          },
+          "MEDIUM": {
+            "precision": 0.3043,
+            "recall": 0.6329,
+            "f1": 0.411,
+            "support": 237
+          },
+          "HIGH": {
+            "precision": 0.0833,
+            "recall": 0.2078,
+            "f1": 0.119,
+            "support": 77
+          }
+        },
+        "confusion_matrix_labels": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "confusion_matrix": [
+          [
+            89,
+            287,
+            115
+          ],
+          [
+            26,
+            150,
+            61
+          ],
+          [
+            5,
+            56,
+            16
+          ]
+        ]
+      }
+    },
+    "random_forest": {
+      "tuned_params": {
+        "n_estimators": 200,
+        "max_depth": 6,
+        "min_samples_leaf": 8
+      },
+      "cv_metrics": {
+        "spatial_group_cv_macro_f1": 0.3933,
+        "spatial_group_cv_high_recall": 0.189,
+        "stratified_cv_macro_f1": 0.3909,
+        "stratified_cv_high_recall": 0.2073,
+        "selection_score": 0.332
+      },
+      "temporal_test_metrics": {
+        "accuracy": 0.405,
+        "macro_f1": 0.3418,
+        "weighted_f1": 0.4183,
+        "roc_auc_ovr_macro": 0.5497,
+        "high_risk_recall": 0.1818,
+        "per_class": {
+          "LOW": {
+            "precision": 0.7294,
+            "recall": 0.3238,
+            "f1": 0.4485,
+            "support": 491
+          },
+          "MEDIUM": {
+            "precision": 0.3462,
+            "recall": 0.6456,
+            "f1": 0.4507,
+            "support": 237
+          },
+          "HIGH": {
+            "precision": 0.0966,
+            "recall": 0.1818,
+            "f1": 0.1261,
+            "support": 77
+          }
+        },
+        "confusion_matrix_labels": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "confusion_matrix": [
+          [
+            159,
+            237,
+            95
+          ],
+          [
+            48,
+            153,
+            36
+          ],
+          [
+            11,
+            52,
+            14
+          ]
+        ]
+      }
+    },
+    "xgboost": {
+      "tuned_params": {
+        "n_estimators": 250,
+        "max_depth": 3,
+        "learning_rate": 0.03,
+        "subsample": 0.85
+      },
+      "cv_metrics": {
+        "spatial_group_cv_macro_f1": 0.37,
+        "spatial_group_cv_high_recall": 0.2547,
+        "stratified_cv_macro_f1": 0.3777,
+        "stratified_cv_high_recall": 0.2691,
+        "selection_score": 0.3354
+      },
+      "temporal_test_metrics": {
+        "accuracy": 0.3702,
+        "macro_f1": 0.3264,
+        "weighted_f1": 0.3928,
+        "roc_auc_ovr_macro": 0.5338,
+        "high_risk_recall": 0.2468,
+        "per_class": {
+          "LOW": {
+            "precision": 0.7136,
+            "recall": 0.2892,
+            "f1": 0.4116,
+            "support": 491
+          },
+          "MEDIUM": {
+            "precision": 0.3549,
+            "recall": 0.5781,
+            "f1": 0.4398,
+            "support": 237
+          },
+          "HIGH": {
+            "precision": 0.0864,
+            "recall": 0.2468,
+            "f1": 0.1279,
+            "support": 77
+          }
+        },
+        "confusion_matrix_labels": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "confusion_matrix": [
+          [
+            142,
+            204,
+            145
+          ],
+          [
+            44,
+            137,
+            56
+          ],
+          [
+            13,
+            45,
+            19
+          ]
+        ]
+      }
+    },
+    "logistic_regression": {
+      "tuned_params": {
+        "C": 1.0,
+        "class_weight": "balanced"
+      },
+      "cv_metrics": {
+        "spatial_group_cv_macro_f1": 0.3463,
+        "spatial_group_cv_high_recall": 0.3047,
+        "stratified_cv_macro_f1": 0.3561,
+        "stratified_cv_high_recall": 0.2982,
+        "selection_score": 0.3338
+      },
+      "temporal_test_metrics": {
+        "accuracy": 0.3578,
+        "macro_f1": 0.3078,
+        "weighted_f1": 0.366,
+        "roc_auc_ovr_macro": 0.5445,
+        "high_risk_recall": 0.1948,
+        "per_class": {
+          "LOW": {
+            "precision": 0.7006,
+            "recall": 0.2525,
+            "f1": 0.3713,
+            "support": 491
+          },
+          "MEDIUM": {
+            "precision": 0.3341,
+            "recall": 0.6287,
+            "f1": 0.4363,
+            "support": 237
+          },
+          "HIGH": {
+            "precision": 0.0824,
+            "recall": 0.1948,
+            "f1": 0.1158,
+            "support": 77
+          }
+        },
+        "confusion_matrix_labels": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "confusion_matrix": [
+          [
+            124,
+            248,
+            119
+          ],
+          [
+            40,
+            149,
+            48
+          ],
+          [
+            13,
+            49,
+            15
+          ]
+        ]
+      }
+    }
+  },
+  "winner_test_metrics": {
+    "accuracy": 0.3168,
+    "macro_f1": 0.2737,
+    "weighted_f1": 0.3101,
+    "roc_auc_ovr_macro": 0.5545,
+    "high_risk_recall": 0.2078,
+    "per_class": {
+      "LOW": {
+        "precision": 0.7417,
+        "recall": 0.1813,
+        "f1": 0.2913,
+        "support": 491
+      },
+      "MEDIUM": {
+        "precision": 0.3043,
+        "recall": 0.6329,
+        "f1": 0.411,
+        "support": 237
+      },
+      "HIGH": {
+        "precision": 0.0833,
+        "recall": 0.2078,
+        "f1": 0.119,
+        "support": 77
+      }
+    },
+    "confusion_matrix_labels": [
+      "LOW",
+      "MEDIUM",
+      "HIGH"
+    ],
+    "confusion_matrix": [
+      [
+        89,
+        287,
+        115
+      ],
+      [
+        26,
+        150,
+        61
+      ],
+      [
+        5,
+        56,
+        16
+      ]
+    ]
+  },
+  "winner_shap_global_top15": [
+    {
+      "feature": "num__hour",
+      "mean_abs_shap": 0.04,
+      "high_risk_mean_abs_shap": 0.03488
+    },
+    {
+      "feature": "cat__road_geometry_straight",
+      "mean_abs_shap": 0.03923,
+      "high_risk_mean_abs_shap": 0.03246
+    },
+    {
+      "feature": "cat__vehicle_category_heavy_vehicle",
+      "mean_abs_shap": 0.02602,
+      "high_risk_mean_abs_shap": 0.03141
+    },
+    {
+      "feature": "cat__vehicle_category_two_wheeler",
+      "mean_abs_shap": 0.01799,
+      "high_risk_mean_abs_shap": 0.02045
+    },
+    {
+      "feature": "num__hour_cos",
+      "mean_abs_shap": 0.01734,
+      "high_risk_mean_abs_shap": 0.02324
+    },
+    {
+      "feature": "cat__vehicle_category_other",
+      "mean_abs_shap": 0.01637,
+      "high_risk_mean_abs_shap": 0.02168
+    },
+    {
+      "feature": "num__day_of_week",
+      "mean_abs_shap": 0.01551,
+      "high_risk_mean_abs_shap": 0.02236
+    },
+    {
+      "feature": "cat__weather_fine",
+      "mean_abs_shap": 0.01316,
+      "high_risk_mean_abs_shap": 0.01793
+    },
+    {
+      "feature": "num__hour_sin",
+      "mean_abs_shap": 0.01166,
+      "high_risk_mean_abs_shap": 0.01433
+    },
+    {
+      "feature": "cat__road_geometry_flat",
+      "mean_abs_shap": 0.01102,
+      "high_risk_mean_abs_shap": 0.01578
+    },
+    {
+      "feature": "cat__road_feature_two_lane",
+      "mean_abs_shap": 0.00851,
+      "high_risk_mean_abs_shap": 0.01271
+    },
+    {
+      "feature": "cat__weather_mist_fog",
+      "mean_abs_shap": 0.00818,
+      "high_risk_mean_abs_shap": 0.00928
+    },
+    {
+      "feature": "cat__vehicle_category_car",
+      "mean_abs_shap": 0.00534,
+      "high_risk_mean_abs_shap": 0.00726
+    },
+    {
+      "feature": "cat__weather_very_hot",
+      "mean_abs_shap": 0.00449,
+      "high_risk_mean_abs_shap": 0.00662
+    },
+    {
+      "feature": "cat__weather_dust_storm",
+      "mean_abs_shap": 0.00186,
+      "high_risk_mean_abs_shap": 0.0027
+    }
+  ],
+  "winner_permutation_importance_test": [
+    {
+      "feature": "vehicle_category",
+      "importance_mean": 0.02606,
+      "importance_std": 0.01142
+    },
+    {
+      "feature": "hour_sin",
+      "importance_mean": 0.01264,
+      "importance_std": 0.0039
+    },
+    {
+      "feature": "day_of_week",
+      "importance_mean": 0.00805,
+      "importance_std": 0.00739
+    },
+    {
+      "feature": "hour",
+      "importance_mean": 0.00548,
+      "importance_std": 0.00901
+    },
+    {
+      "feature": "hour_cos",
+      "importance_mean": 0.00446,
+      "importance_std": 0.00252
+    },
+    {
+      "feature": "road_feature",
+      "importance_mean": 0.0,
+      "importance_std": 0.0
+    },
+    {
+      "feature": "road_geometry",
+      "importance_mean": 0.0,
+      "importance_std": 0.0
+    },
+    {
+      "feature": "is_weekend",
+      "importance_mean": 0.0,
+      "importance_std": 0.0
+    },
+    {
+      "feature": "is_night",
+      "importance_mean": -0.00043,
+      "importance_std": 0.00248
+    },
+    {
+      "feature": "area_type",
+      "importance_mean": -0.00051,
+      "importance_std": 0.0007
+    },
+    {
+      "feature": "weather",
+      "importance_mean": -0.0017,
+      "importance_std": 0.00139
+    }
+  ],
+  "trained_at_utc": "2026-12-18T07:12:10.693059+00:00"
+}

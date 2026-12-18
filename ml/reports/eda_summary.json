@@ -1,0 +1,157 @@
+{
+  "generated_at_utc": "2026-12-18T07:09:02.823083+00:00",
+  "nhai_primary": {
+    "raw_rows": 8116,
+    "exact_duplicates_removed": 4063,
+    "invalid_date_rows_dropped": 0,
+    "anomalous_pre2013_rows_dropped": 1,
+    "invalid_time_rows_imputed_median": 0,
+    "clean_rows": 4052,
+    "leakage_columns_excluded": [
+      "Causes_D",
+      "Vehicle_Type_Involved_J_V2",
+      "Accident_Location_A_Chainage_km"
+    ],
+    "missing_values_raw": {
+      "Date": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Day_of_Week": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Time_of_Accident": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Accident_Location_A": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Accident_Location_A_Chainage_km": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Accident_Location_A_Chainage_km_RoadSide": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Accident_Severity_C": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Causes_D": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Road_Feature_E": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Road_Condition_F": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Weather_Conditions_H": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Vehicle_Type_Involved_J_V1": {
+        "count": 0,
+        "pct": 0.0
+      },
+      "Vehicle_Type_Involved_J_V2": {
+        "count": 6154,
+        "pct": 75.83
+      }
+    },
+    "year_counts_before_outlier_drop": {
+      "2003": 1,
+      "2013": 113,
+      "2014": 274,
+      "2015": 734,
+      "2016": 616,
+      "2017": 1242,
+      "2018": 268,
+      "2022": 594,
+      "2023": 211
+    },
+    "year_counts_clean": {
+      "2013": 113,
+      "2014": 274,
+      "2015": 734,
+      "2016": 616,
+      "2017": 1242,
+      "2018": 268,
+      "2022": 594,
+      "2023": 211
+    },
+    "raw_severity_distribution": {
+      "minor_injury": 1541,
+      "grievous_injury": 1450,
+      "no_injury_pdo": 709,
+      "fatal": 352
+    },
+    "target_severity_tier_distribution": {
+      "LOW": 2250,
+      "MEDIUM": 1450,
+      "HIGH": 352
+    },
+    "vehicle_category_distribution": {
+      "heavy_vehicle": 1603,
+      "two_wheeler": 1096,
+      "car": 947,
+      "other": 406
+    },
+    "temporal_split_counts": {
+      "train_le_2018": 3247,
+      "test_ge_2022": 805
+    },
+    "output_path": "data/processed/nhai_clean.csv"
+  },
+  "stats19_auxiliary": {
+    "total_clean_rows": 234589,
+    "by_year": {
+      "2023_train": {
+        "year": 2023,
+        "raw_collisions": 104258,
+        "raw_vehicles": 189815,
+        "merged_vehicle_category_rows": 125090,
+        "dropped_unknown_minus1_rows": 5656,
+        "clean_rows": 119434,
+        "severity_distribution": {
+          "LOW": 90227,
+          "MEDIUM": 27329,
+          "HIGH": 1878
+        },
+        "vehicle_distribution": {
+          "car": 86575,
+          "two_wheeler": 16468,
+          "heavy_vehicle": 16391
+        },
+        "rural_pct": 33.9
+      },
+      "2024_temporal_test": {
+        "year": 2024,
+        "raw_collisions": 100927,
+        "raw_vehicles": 183514,
+        "merged_vehicle_category_rows": 120112,
+        "dropped_unknown_minus1_rows": 4957,
+        "clean_rows": 115155,
+        "severity_distribution": {
+          "LOW": 85715,
+          "MEDIUM": 27576,
+          "HIGH": 1864
+        },
+        "vehicle_distribution": {
+          "car": 83814,
+          "heavy_vehicle": 15800,
+          "two_wheeler": 15541
+        },
+        "rural_pct": 35.06
+      }
+    },
+    "output_path": "data/processed/stats19_clean.csv"
+  }
+}

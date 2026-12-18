@@ -1,0 +1,20 @@
+[project]
+name = "saferoute-backend"
+version = "0.1.0"
+description = "SafeRoute AI shared FastAPI backend, MongoDB geospatial layer, and ML integration"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "motor>=3.6.0",
+    "pymongo>=4.9.0",
+    "dnspython>=2.6.0",
+    "pydantic>=2.0.0",
+    "pydantic-settings>=2.5.0",
+    "PyJWT>=2.9.0",
+    "argon2-cffi>=23.1.0",
+    "python-multipart>=0.0.12",
+    "httpx>=0.27.0",
+    "shapely>=2.0.0",
+    "email-validator>=2.2.0",
+]

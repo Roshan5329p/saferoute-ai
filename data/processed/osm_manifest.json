@@ -1,0 +1,53 @@
+{
+  "generated_at_utc": "2026-12-18T07:27:30.753452+00:00",
+  "total_segments": 7889,
+  "allowed_highways": [
+    "motorway",
+    "motorway_link",
+    "primary",
+    "primary_link",
+    "secondary",
+    "secondary_link",
+    "tertiary",
+    "tertiary_link",
+    "trunk",
+    "trunk_link",
+    "unclassified"
+  ],
+  "corridors": [
+    {
+      "name": "Chennai_OMR_ECR_Kelambakkam",
+      "tiles_count": 12,
+      "source_api": "https://api.openstreetmap.org/api/0.6/map",
+      "raw_osm_ways": 1301,
+      "split_segments": 1741,
+      "sharp_curves": 357,
+      "bridges": 122,
+      "maxspeed_tagged_segments": 223,
+      "surface_tagged_segments": 749
+    },
+    {
+      "name": "NH45_Tambaram_Chengalpattu",
+      "tiles_count": 6,
+      "source_api": "https://api.openstreetmap.org/api/0.6/map",
+      "raw_osm_ways": 869,
+      "split_segments": 1656,
+      "sharp_curves": 529,
+      "bridges": 131,
+      "maxspeed_tagged_segments": 183,
+      "surface_tagged_segments": 559
+    },
+    {
+      "name": "NH544_Chengapally_Walayar",
+      "tiles_count": 7,
+      "source_api": "https://api.openstreetmap.org/api/0.6/map",
+      "raw_osm_ways": 2588,
+      "split_segments": 4492,
+      "sharp_curves": 2065,
+      "bridges": 268,
+      "maxspeed_tagged_segments": 565,
+      "surface_tagged_segments": 1065
+    }
+  ],
+  "segments_file": "data/processed/tamilnadu_road_segments.json"
+}

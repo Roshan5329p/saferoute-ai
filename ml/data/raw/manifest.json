@@ -1,0 +1,65 @@
+{
+  "generated_at_utc": "2026-12-18T07:08:02.378529+00:00",
+  "datasets": {
+    "nhai_accidents": {
+      "filename": "nhai_accidents.csv",
+      "path": "data/raw/nhai_accidents.csv",
+      "url": "https://zenodo.org/api/records/16946653/files/ETP_4_New_Data_Accidents.csv/content",
+      "license": "CC-BY-4.0",
+      "source": "NHAI / Humera Khanum et al. (Zenodo 10.5281/zenodo.16946653)",
+      "domain": "india_nhai_highways",
+      "downloaded_at_utc": "2026-12-18T07:07:40.931238+00:00",
+      "size_bytes": 345984,
+      "sha256": "998219e737ee2eb2d9105644abd6fd4eb144980c9c2889d906e06a81907ca867",
+      "raw_line_count": 8117
+    },
+    "stats19_collision_2023": {
+      "filename": "stats19_collision_2023.csv",
+      "path": "data/raw/stats19_collision_2023.csv",
+      "url": "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-2023.csv",
+      "license": "OGL-v3.0",
+      "source": "UK Department for Transport STATS19 (2023 Collisions)",
+      "domain": "uk_dft_stats19_auxiliary",
+      "downloaded_at_utc": "2026-12-18T07:07:46.661456+00:00",
+      "size_bytes": 19790001,
+      "sha256": "0c01d4194b4e4c5e1b242a43c633bc30e22cf16e8becca698e63a37f71410cfa",
+      "raw_line_count": 104259
+    },
+    "stats19_vehicle_2023": {
+      "filename": "stats19_vehicle_2023.csv",
+      "path": "data/raw/stats19_vehicle_2023.csv",
+      "url": "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-vehicle-2023.csv",
+      "license": "OGL-v3.0",
+      "source": "UK Department for Transport STATS19 (2023 Vehicles)",
+      "domain": "uk_dft_stats19_auxiliary",
+      "downloaded_at_utc": "2026-12-18T07:07:52.185985+00:00",
+      "size_bytes": 20914478,
+      "sha256": "9beafb1831cc611bcc0337eddaeb8b1cbdf03440df3be12d187ef34174c9ff3e",
+      "raw_line_count": 189816
+    },
+    "stats19_collision_2024": {
+      "filename": "stats19_collision_2024.csv",
+      "path": "data/raw/stats19_collision_2024.csv",
+      "url": "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-2024.csv",
+      "license": "OGL-v3.0",
+      "source": "UK Department for Transport STATS19 (2024 Collisions)",
+      "domain": "uk_dft_stats19_auxiliary",
+      "downloaded_at_utc": "2026-12-18T07:07:56.803825+00:00",
+      "size_bytes": 19208488,
+      "sha256": "32a78f4662e309160f37b1ea2b82017e85e07b62a022d680da7140e88706a17c",
+      "raw_line_count": 100928
+    },
+    "stats19_vehicle_2024": {
+      "filename": "stats19_vehicle_2024.csv",
+      "path": "data/raw/stats19_vehicle_2024.csv",
+      "url": "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-vehicle-2024.csv",
+      "license": "OGL-v3.0",
+      "source": "UK Department for Transport STATS19 (2024 Vehicles)",
+      "domain": "uk_dft_stats19_auxiliary",
+      "downloaded_at_utc": "2026-12-18T07:08:02.377528+00:00",
+      "size_bytes": 20296911,
+      "sha256": "1a60f65f07a44454bc03c63b35d6741f41c9dfbb05a26753406aef8bff4ae6cd",
+      "raw_line_count": 183515
+    }
+  }
+}

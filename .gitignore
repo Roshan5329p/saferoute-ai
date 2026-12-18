@@ -1,0 +1,30 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python & ML environments
+.venv/
+ml/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Raw & processed datasets (reproducibly fetched via ml.src.ingest / data.ingest_osm_corridors)
+ml/data/raw/*.csv
+ml/data/processed/
+data/processed/tamilnadu_road_segments.json
+
+# Node / Web / Mobile
+node_modules/
+.next/
+.expo/
+dist/
+build/
+*.log
+
+
+#Ignore vscode AI rules
+.github\instructions\codacy.instructions.md

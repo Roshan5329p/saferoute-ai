@@ -1,0 +1,1 @@
+# SafeRoute AI FastAPI application

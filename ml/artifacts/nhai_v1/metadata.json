@@ -1,0 +1,91 @@
+{
+  "version": "nhai_v1.0.0",
+  "algorithm": "decision_tree",
+  "dataset_name": "NHAI Selected Indian Highways Crash Dataset (Zenodo 10.5281/zenodo.16946653)",
+  "dataset_sha256": "998219e737ee2eb2d9105644abd6fd4eb144980c9c2889d906e06a81907ca867",
+  "domain": "india_nhai_highways",
+  "is_auxiliary_cross_domain": false,
+  "prediction_target": "Conditional crash severity tier (LOW=Minor/PDO, MEDIUM=Grievous, HIGH=Fatal) given collision context",
+  "class_labels": {
+    "0": "LOW",
+    "1": "MEDIUM",
+    "2": "HIGH"
+  },
+  "categorical_features": [
+    "area_type",
+    "road_feature",
+    "road_geometry",
+    "weather",
+    "vehicle_category"
+  ],
+  "numeric_features": [
+    "day_of_week",
+    "hour",
+    "hour_sin",
+    "hour_cos",
+    "is_night",
+    "is_weekend"
+  ],
+  "all_features": [
+    "area_type",
+    "road_feature",
+    "road_geometry",
+    "weather",
+    "vehicle_category",
+    "day_of_week",
+    "hour",
+    "hour_sin",
+    "hour_cos",
+    "is_night",
+    "is_weekend"
+  ],
+  "excluded_leakage_columns": [
+    "Causes_D",
+    "Vehicle_Type_Involved_J_V2",
+    "Accident_Location_A_Chainage_km"
+  ],
+  "transformed_feature_names": [
+    "cat__area_type_rural",
+    "cat__area_type_urban",
+    "cat__road_feature_four_plus_divided",
+    "cat__road_feature_single_lane",
+    "cat__road_feature_three_plus_undivided",
+    "cat__road_feature_two_lane",
+    "cat__road_geometry_dip",
+    "cat__road_geometry_flat",
+    "cat__road_geometry_gentle_incline",
+    "cat__road_geometry_hump",
+    "cat__road_geometry_sharp_curve",
+    "cat__road_geometry_slight_curve",
+    "cat__road_geometry_steep_incline",
+    "cat__road_geometry_straight",
+    "cat__weather_cloudy",
+    "cat__weather_dust_storm",
+    "cat__weather_fine",
+    "cat__weather_hail_sleet",
+    "cat__weather_heavy_rain",
+    "cat__weather_light_rain",
+    "cat__weather_mist_fog",
+    "cat__weather_other",
+    "cat__weather_snow",
+    "cat__weather_strong_wind",
+    "cat__weather_very_cold",
+    "cat__weather_very_hot",
+    "cat__vehicle_category_car",
+    "cat__vehicle_category_heavy_vehicle",
+    "cat__vehicle_category_other",
+    "cat__vehicle_category_two_wheeler",
+    "num__day_of_week",
+    "num__hour",
+    "num__hour_sin",
+    "num__hour_cos",
+    "num__is_night",
+    "num__is_weekend"
+  ],
+  "limitations": [
+    "Predicts conditional crash severity if a crash occurs, NOT absolute future crash probability (no AADT traffic exposure denominator).",
+    "Trained on 4 NHAI National Highway corridors (Maharashtra, Jharkhand/WB, Tamil Nadu); rural district roads outside NH corridors rely on feature transfer plus OSM geometry rules.",
+    "Original Zenodo CSV contained ~2x exact duplicate rows (8,116 -> 4,053); deduplicated prior to all splitting."
+  ],
+  "trained_at_utc": "2026-12-18T07:12:10.693059+00:00"
+}

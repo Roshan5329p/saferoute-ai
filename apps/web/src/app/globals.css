@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+:root {
+  /* SafeRoute AI Brand Colors */
+  --sr-teal-900: #102F36;
+  --sr-teal-800: #17424C;
+  --sr-teal-700: #235763;
+  --sr-lime-400: #E6FF58;
+  --sr-lime-500: #CBE43B;
+  --sr-ice-100: #D8EFF0;
+  --sr-sand-50: #F4F3E9;
+  --sr-olive-600: #73784A;
+  --sr-lavender-300: #C99BFA;
+
+  /* Semantic Risk Colors (Distinct from Electric Lime) */
+  --sr-risk-low: #16A34A;
+  --sr-risk-medium: #D97706;
+  --sr-risk-high: #DC2626;
+  --sr-risk-unknown: #64748B;
+}
+
+@theme inline {
+  --font-display: var(--font-space-grotesk);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+html,
+body {
+  background-color: #102F36;
+  color: #F4F3E9;
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-jetbrains-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.topo-bg {
+  background-image: radial-gradient(circle at 20% 20%, rgba(115, 120, 74, 0.16) 0, transparent 48%),
+    radial-gradient(circle at 82% 14%, rgba(216, 239, 240, 0.08) 0, transparent 42%),
+    repeating-radial-gradient(circle at 75% 70%, transparent 0, transparent 28px, rgba(115, 120, 74, 0.09) 29px, transparent 30px);
+}

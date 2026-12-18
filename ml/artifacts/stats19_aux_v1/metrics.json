@@ -1,0 +1,315 @@
+{
+  "model_version": "stats19_aux_v1.0.0",
+  "selected_algorithm": "decision_tree",
+  "split_summary": {
+    "train_rows": 119434,
+    "train_year": 2023,
+    "test_rows": 115155,
+    "test_year": 2024
+  },
+  "candidate_models": {
+    "decision_tree": {
+      "cv_metrics": {
+        "spatial_district_cv_macro_f1": 0.3285,
+        "spatial_district_cv_high_recall": 0.5977,
+        "selection_score": 0.4093
+      },
+      "temporal_test_metrics": {
+        "accuracy": 0.4826,
+        "macro_f1": 0.3253,
+        "weighted_f1": 0.5516,
+        "roc_auc_ovr_macro": 0.6092,
+        "high_risk_recall": 0.6491,
+        "ksi_roc_auc": 0.5922,
+        "ksi_recall": 0.5762,
+        "per_class": {
+          "LOW": {
+            "precision": 0.7949,
+            "recall": 0.5643,
+            "f1": 0.6601,
+            "support": 85715
+          },
+          "MEDIUM": {
+            "precision": 0.2856,
+            "recall": 0.2174,
+            "f1": 0.2469,
+            "support": 27576
+          },
+          "HIGH": {
+            "precision": 0.0363,
+            "recall": 0.6491,
+            "f1": 0.0688,
+            "support": 1864
+          }
+        },
+        "confusion_matrix_labels": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "confusion_matrix": [
+          [
+            48371,
+            14715,
+            22629
+          ],
+          [
+            12111,
+            5996,
+            9469
+          ],
+          [
+            367,
+            287,
+            1210
+          ]
+        ]
+      }
+    },
+    "random_forest": {
+      "cv_metrics": {
+        "spatial_district_cv_macro_f1": 0.3705,
+        "spatial_district_cv_high_recall": 0.4483,
+        "selection_score": 0.3938
+      },
+      "temporal_test_metrics": {
+        "accuracy": 0.5576,
+        "macro_f1": 0.3591,
+        "weighted_f1": 0.6022,
+        "roc_auc_ovr_macro": 0.6308,
+        "high_risk_recall": 0.5494,
+        "ksi_roc_auc": 0.6075,
+        "ksi_recall": 0.5042,
+        "per_class": {
+          "LOW": {
+            "precision": 0.7945,
+            "recall": 0.6583,
+            "f1": 0.72,
+            "support": 85715
+          },
+          "MEDIUM": {
+            "precision": 0.3029,
+            "recall": 0.2449,
+            "f1": 0.2708,
+            "support": 27576
+          },
+          "HIGH": {
+            "precision": 0.0469,
+            "recall": 0.5494,
+            "f1": 0.0864,
+            "support": 1864
+          }
+        },
+        "confusion_matrix_labels": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "confusion_matrix": [
+          [
+            56429,
+            15164,
+            14122
+          ],
+          [
+            14132,
+            6753,
+            6691
+          ],
+          [
+            463,
+            377,
+            1024
+          ]
+        ]
+      }
+    },
+    "xgboost": {
+      "cv_metrics": {
+        "spatial_district_cv_macro_f1": 0.3564,
+        "spatial_district_cv_high_recall": 0.4769,
+        "selection_score": 0.3926
+      },
+      "temporal_test_metrics": {
+        "accuracy": 0.5221,
+        "macro_f1": 0.3468,
+        "weighted_f1": 0.5798,
+        "roc_auc_ovr_macro": 0.6345,
+        "high_risk_recall": 0.5821,
+        "ksi_roc_auc": 0.6102,
+        "ksi_recall": 0.5523,
+        "per_class": {
+          "LOW": {
+            "precision": 0.7978,
+            "recall": 0.6066,
+            "f1": 0.6892,
+            "support": 85715
+          },
+          "MEDIUM": {
+            "precision": 0.2942,
+            "recall": 0.2554,
+            "f1": 0.2735,
+            "support": 27576
+          },
+          "HIGH": {
+            "precision": 0.0417,
+            "recall": 0.5821,
+            "f1": 0.0778,
+            "support": 1864
+          }
+        },
+        "confusion_matrix_labels": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "confusion_matrix": [
+          [
+            51998,
+            16534,
+            17183
+          ],
+          [
+            12764,
+            7044,
+            7768
+          ],
+          [
+            415,
+            364,
+            1085
+          ]
+        ]
+      }
+    }
+  },
+  "winner_test_metrics": {
+    "accuracy": 0.4826,
+    "macro_f1": 0.3253,
+    "weighted_f1": 0.5516,
+    "roc_auc_ovr_macro": 0.6092,
+    "high_risk_recall": 0.6491,
+    "ksi_roc_auc": 0.5922,
+    "ksi_recall": 0.5762,
+    "per_class": {
+      "LOW": {
+        "precision": 0.7949,
+        "recall": 0.5643,
+        "f1": 0.6601,
+        "support": 85715
+      },
+      "MEDIUM": {
+        "precision": 0.2856,
+        "recall": 0.2174,
+        "f1": 0.2469,
+        "support": 27576
+      },
+      "HIGH": {
+        "precision": 0.0363,
+        "recall": 0.6491,
+        "f1": 0.0688,
+        "support": 1864
+      }
+    },
+    "confusion_matrix_labels": [
+      "LOW",
+      "MEDIUM",
+      "HIGH"
+    ],
+    "confusion_matrix": [
+      [
+        48371,
+        14715,
+        22629
+      ],
+      [
+        12111,
+        5996,
+        9469
+      ],
+      [
+        367,
+        287,
+        1210
+      ]
+    ]
+  },
+  "winner_shap_global_top15": [
+    {
+      "feature": "num__speed_limit_kmh",
+      "mean_abs_shap": 0.0751,
+      "high_risk_mean_abs_shap": 0.11068
+    },
+    {
+      "feature": "cat__area_type_rural",
+      "mean_abs_shap": 0.02257,
+      "high_risk_mean_abs_shap": 0.03358
+    },
+    {
+      "feature": "cat__light_condition_daylight",
+      "mean_abs_shap": 0.02256,
+      "high_risk_mean_abs_shap": 0.03202
+    },
+    {
+      "feature": "num__hour_cos",
+      "mean_abs_shap": 0.01778,
+      "high_risk_mean_abs_shap": 0.02592
+    },
+    {
+      "feature": "cat__road_type_single_carriageway",
+      "mean_abs_shap": 0.01603,
+      "high_risk_mean_abs_shap": 0.02033
+    },
+    {
+      "feature": "cat__vehicle_category_car",
+      "mean_abs_shap": 0.0149,
+      "high_risk_mean_abs_shap": 0.01915
+    },
+    {
+      "feature": "num__hour_sin",
+      "mean_abs_shap": 0.01176,
+      "high_risk_mean_abs_shap": 0.01655
+    },
+    {
+      "feature": "cat__vehicle_category_two_wheeler",
+      "mean_abs_shap": 0.01172,
+      "high_risk_mean_abs_shap": 0.0088
+    },
+    {
+      "feature": "num__is_junction",
+      "mean_abs_shap": 0.01146,
+      "high_risk_mean_abs_shap": 0.01687
+    },
+    {
+      "feature": "cat__first_road_class_unclassified",
+      "mean_abs_shap": 0.01087,
+      "high_risk_mean_abs_shap": 0.01585
+    },
+    {
+      "feature": "cat__road_type_roundabout",
+      "mean_abs_shap": 0.00617,
+      "high_risk_mean_abs_shap": 0.00909
+    },
+    {
+      "feature": "cat__road_type_unknown",
+      "mean_abs_shap": 0.00465,
+      "high_risk_mean_abs_shap": 0.00253
+    },
+    {
+      "feature": "cat__road_type_dual_carriageway",
+      "mean_abs_shap": 0.00418,
+      "high_risk_mean_abs_shap": 0.00573
+    },
+    {
+      "feature": "cat__first_road_class_a_road",
+      "mean_abs_shap": 0.00395,
+      "high_risk_mean_abs_shap": 0.00539
+    },
+    {
+      "feature": "cat__road_surface_dry",
+      "mean_abs_shap": 0.00327,
+      "high_risk_mean_abs_shap": 0.0045
+    }
+  ],
+  "trained_at_utc": "2026-12-18T07:12:53.952923+00:00"
+}
