@@ -5,9 +5,16 @@ import {
   getCacheStats,
   getSetting,
   listOfflineReports,
+  markOfflineReportFailure,
+  recordDiagnosticEvent,
   removeOfflineReport,
   setSetting,
 } from "../storage/offlineCache";
+import { runIdempotentReportSync, SyncBatchResult } from "../storage/offlineSync";
+
+export const DEMO_CORRIDOR_CENTER = { lat: 12.9915, lon: 80.2337 };
+
+export type LocationStatus = "idle" | "granted" | "denied" | "gps_unavailable" | "demo";
 
 export interface AlertLogItem {
   alert_id: string;
@@ -25,6 +32,8 @@ interface AppContextValue {
   activeVehicle: any | null;
   vehicles: any[];
   currentLocation: { lat: number; lon: number } | null;
+  locationStatus: LocationStatus;
+  demoMode: boolean;
   voiceEnabled: boolean;
   isOffline: boolean;
   routeAnalysis: any | null;
@@ -33,10 +42,13 @@ interface AppContextValue {
   lastJourneySummary: any | null;
   alertLog: AlertLogItem[];
   queuedReportCount: number;
+  lastSyncResult: SyncBatchResult | null;
   setUserSession: (token: string | null, userObj: any | null) => Promise<void>;
   refreshUserAndVehicles: () => Promise<void>;
   selectVehicleCategory: (cat: VehicleCategory, vehicleId?: string) => Promise<void>;
   refreshCurrentLocation: () => Promise<{ lat: number; lon: number } | null>;
+  setManualLocation: (coords: { lat: number; lon: number }) => void;
+  setDemoMode: (enabled: boolean) => Promise<void>;
   setVoiceEnabled: (val: boolean) => Promise<void>;
   setIsOffline: (val: boolean) => void;
   setRouteAnalysis: (analysis: any | null) => void;
@@ -44,7 +56,7 @@ interface AppContextValue {
   setSelectedDestination: (dest: { name: string; lat: number; lon: number } | null) => void;
   setLastJourneySummary: (summary: any | null) => void;
   appendAlerts: (alerts: AlertLogItem[]) => void;
-  syncQueuedReports: () => Promise<number>;
+  syncQueuedReports: () => Promise<SyncBatchResult>;
   refreshQueueCount: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -57,10 +69,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory>("two_wheeler");
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [activeVehicle, setActiveVehicle] = useState<any | null>(null);
-  const [currentLocation, setCurrentLocation] = useState<{ lat: number; lon: number } | null>({
-    lat: 12.9915,
-    lon: 80.2337,
-  });
+  const [currentLocation, setCurrentLocation] = useState<{ lat: number; lon: number } | null>(null);
+  const [locationStatus, setLocationStatus] = useState<LocationStatus>("idle");
+  const [demoMode, setDemoModeState] = useState(false);
   const [voiceEnabled, setVoiceEnabledState] = useState(true);
   const [isOffline, setIsOffline] = useState(false);
   const [routeAnalysis, setRouteAnalysis] = useState<any | null>(null);
@@ -73,13 +84,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lastJourneySummary, setLastJourneySummary] = useState<any | null>(null);
   const [alertLog, setAlertLog] = useState<AlertLogItem[]>([]);
   const [queuedReportCount, setQueuedReportCount] = useState(0);
+  const [lastSyncResult, setLastSyncResult] = useState<SyncBatchResult | null>(null);
 
   const refreshQueueCount = useCallback(async () => {
     try {
       const stats = await getCacheStats();
       setQueuedReportCount(stats.queuedReports);
-    } catch {
-      // Ignore SQLite init race
+    } catch (err) {
+      await recordDiagnosticEvent("offline_cache", "QUEUE_COUNT_FAILED", err instanceof Error ? err.message : "SQLite error");
     }
   }, []);
 
@@ -102,8 +114,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setVehicleCategory(act.category);
         await setSetting("active_vehicle_category", act.category);
       }
-    } catch {
+    } catch (err) {
       setIsOffline(true);
+      await recordDiagnosticEvent("auth", "SESSION_REFRESH_OFFLINE", err instanceof Error ? err.message : "Backend unreachable");
     } finally {
       setLoadingAuth(false);
     }
@@ -113,6 +126,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       const savedVoice = await getSetting("voice_enabled");
       if (savedVoice !== null) setVoiceEnabledState(savedVoice !== "false");
+      const savedDemo = await getSetting("demo_mode_enabled");
+      if (savedDemo === "true") {
+        setDemoModeState(true);
+        setCurrentLocation(DEMO_CORRIDOR_CENTER);
+        setLocationStatus("demo");
+      }
       const savedCat = await getSetting("active_vehicle_category");
       if (savedCat === "two_wheeler" || savedCat === "car" || savedCat === "heavy_vehicle") {
         setVehicleCategory(savedCat);
@@ -146,28 +165,66 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setActiveVehicle(updated);
           const vehRes = await api.listVehicles();
           setVehicles(vehRes.vehicles);
-        } catch {
-          // Offline fallback still preserves selected category locally
+        } catch (err) {
+          await recordDiagnosticEvent(
+            "vehicles",
+            "VEHICLE_SYNC_DEFERRED",
+            err instanceof Error ? err.message : "Saved locally only"
+          );
         }
       }
     },
     [user]
   );
 
+  const setDemoMode = useCallback(async (enabled: boolean) => {
+    setDemoModeState(enabled);
+    await setSetting("demo_mode_enabled", String(enabled));
+    if (enabled) {
+      setCurrentLocation(DEMO_CORRIDOR_CENTER);
+      setLocationStatus("demo");
+    } else {
+      setCurrentLocation(null);
+      setLocationStatus("idle");
+    }
+  }, []);
+
+  const setManualLocation = useCallback((coords: { lat: number; lon: number }) => {
+    setDemoModeState(false);
+    setCurrentLocation(coords);
+    setLocationStatus("granted");
+  }, []);
+
   const refreshCurrentLocation = useCallback(async () => {
     try {
       const fg = await Location.requestForegroundPermissionsAsync();
-      if (fg.status !== "granted") return currentLocation;
+      if (fg.status !== "granted") {
+        if (demoMode) {
+          setCurrentLocation(DEMO_CORRIDOR_CENTER);
+          setLocationStatus("demo");
+          return DEMO_CORRIDOR_CENTER;
+        }
+        setLocationStatus("denied");
+        return null;
+      }
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
       const coords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
       setCurrentLocation(coords);
+      setLocationStatus("granted");
       return coords;
-    } catch {
-      return currentLocation;
+    } catch (err) {
+      await recordDiagnosticEvent("location", "GPS_FIX_FAILED", err instanceof Error ? err.message : "GPS unavailable");
+      if (demoMode) {
+        setCurrentLocation(DEMO_CORRIDOR_CENTER);
+        setLocationStatus("demo");
+        return DEMO_CORRIDOR_CENTER;
+      }
+      setLocationStatus("gps_unavailable");
+      return null;
     }
-  }, [currentLocation]);
+  }, [demoMode]);
 
   const setVoiceEnabled = useCallback(async (val: boolean) => {
     setVoiceEnabledState(val);
@@ -181,19 +238,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const syncQueuedReports = useCallback(async () => {
     const queued = await listOfflineReports();
-    let synced = 0;
-    for (const item of queued) {
-      try {
-        await api.submitReport(item.payload as any);
-        await removeOfflineReport(item.local_id);
-        synced += 1;
-      } catch {
-        // Stop on network error
-        break;
-      }
-    }
+    const res = await runIdempotentReportSync(queued, {
+      submitReport: (payload) => api.submitReport(payload as any),
+      removeOfflineReport,
+      markReportAttemptFailure: markOfflineReportFailure,
+    });
+    setLastSyncResult(res);
     await refreshQueueCount();
-    return synced;
+    return res;
   }, [refreshQueueCount]);
 
   const signOut = useCallback(async () => {
@@ -212,6 +264,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         activeVehicle,
         vehicles,
         currentLocation,
+        locationStatus,
+        demoMode,
         voiceEnabled,
         isOffline,
         routeAnalysis,
@@ -220,10 +274,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastJourneySummary,
         alertLog,
         queuedReportCount,
+        lastSyncResult,
         setUserSession,
         refreshUserAndVehicles,
         selectVehicleCategory,
         refreshCurrentLocation,
+        setManualLocation,
+        setDemoMode,
         setVoiceEnabled,
         setIsOffline,
         setRouteAnalysis,

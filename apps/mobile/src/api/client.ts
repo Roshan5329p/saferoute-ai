@@ -61,7 +61,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       signal: controller.signal,
     });
     const text = await resp.text();
-    const data = text ? JSON.parse(text) : {};
+    let data: any = {};
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { detail: `Non-JSON server response (${resp.status})` };
+      }
+    }
     if (!resp.ok) {
       throw new ApiError(resp.status, data.detail || `Request failed (${resp.status})`);
     }
@@ -113,10 +120,12 @@ export const api = {
   selectVehicle: (vehicleId: string) =>
     request<any>(`/api/v1/vehicles/${vehicleId}/select`, { method: "PATCH" }),
 
-  searchPlaces: (q: string, lat = 12.9915, lon = 80.2337) =>
-    request<{ query: string; count: number; results: any[] }>(
-      `/api/v1/maps/search?q=${encodeURIComponent(q)}&lat=${lat}&lon=${lon}&limit=6`
-    ),
+  searchPlaces: (q: string, lat?: number, lon?: number) => {
+    const bias = lat != null && lon != null ? `&lat=${lat}&lon=${lon}` : "";
+    return request<{ query: string; count: number; results: any[] }>(
+      `/api/v1/maps/search?q=${encodeURIComponent(q)}${bias}&limit=6`
+    );
+  },
 
   reverseGeocode: (lat: number, lon: number) =>
     request<{ display_name: string }>(`/api/v1/maps/reverse?lat=${lat}&lon=${lon}`),
@@ -159,6 +168,7 @@ export const api = {
     segment_id?: string | null;
     image_url?: string | null;
     reported_while_stopped?: boolean;
+    client_report_id?: string | null;
   }) =>
     request<any>("/api/v1/reports", {
       method: "POST",
@@ -184,7 +194,13 @@ export const api = {
 
   updateJourneyLocation: (
     journeyId: string,
-    payload: { lat: number; lon: number; speed_kmh: number; heading_deg?: number | null }
+    payload: {
+      lat: number;
+      lon: number;
+      speed_kmh: number;
+      heading_deg?: number | null;
+      heading_accuracy_deg?: number | null;
+    }
   ) =>
     request<any>(`/api/v1/navigation/journeys/${journeyId}/location`, {
       method: "POST",

@@ -13,8 +13,8 @@ import {
   SecondaryButton,
   SectionHeader,
 } from "../../src/components/ui";
-import { useApp } from "../../src/context/AppContext";
-import { getLatestCachedHazards, saveCachedHazards } from "../../src/storage/offlineCache";
+import { DEMO_CORRIDOR_CENTER, useApp } from "../../src/context/AppContext";
+import { getLatestCachedHazards, recordDiagnosticEvent, saveCachedHazards } from "../../src/storage/offlineCache";
 import { COLORS, RADII, SPACING } from "../../src/theme/tokens";
 
 export default function HomeScreen() {
@@ -23,6 +23,9 @@ export default function HomeScreen() {
     user,
     vehicleCategory,
     currentLocation,
+    locationStatus,
+    demoMode,
+    setDemoMode,
     refreshCurrentLocation,
     isOffline,
     setIsOffline,
@@ -33,10 +36,14 @@ export default function HomeScreen() {
   const [hazards, setHazards] = useState<any[]>([]);
   const [segmentsGeoJson, setSegmentsGeoJson] = useState<any | null>(null);
   const [cacheTimestamp, setCacheTimestamp] = useState<string | null>(null);
+  const [cacheIsStale, setCacheIsStale] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadNearby = useCallback(async () => {
-    const loc = (await refreshCurrentLocation()) || { lat: 12.9915, lon: 80.2337 };
+    const loc = (await refreshCurrentLocation()) || currentLocation || (demoMode ? DEMO_CORRIDOR_CENTER : null);
+    if (!loc) {
+      return;
+    }
     try {
       const [hzRes, segRes] = await Promise.all([
         api.getNearbyHazards(loc.lat, loc.lon, 3000),
@@ -45,16 +52,23 @@ export default function HomeScreen() {
       setHazards(hzRes.hazards || []);
       setSegmentsGeoJson(segRes);
       setIsOffline(false);
+      setCacheIsStale(false);
       await saveCachedHazards("home_nearby", hzRes);
-    } catch {
+    } catch (err) {
       setIsOffline(true);
+      await recordDiagnosticEvent(
+        "home",
+        "NEARBY_FETCH_FAILED",
+        err instanceof Error ? err.message : "Failed to load nearby hazards"
+      );
       const cached = await getLatestCachedHazards();
       if (cached) {
         setHazards(cached.payload.hazards || []);
         setCacheTimestamp(cached.updated_at_utc);
+        setCacheIsStale(cached.isStale);
       }
     }
-  }, [refreshCurrentLocation, setIsOffline]);
+  }, [currentLocation, demoMode, refreshCurrentLocation, setIsOffline]);
 
   useEffect(() => {
     loadNearby();
@@ -66,6 +80,14 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
+  const gpsText = currentLocation
+    ? `${locationStatus === "demo" ? "DEMO CORRIDOR: " : "GPS: "}${currentLocation.lat.toFixed(4)}, ${currentLocation.lon.toFixed(4)}`
+    : locationStatus === "denied"
+      ? "Location permission denied"
+      : locationStatus === "gps_unavailable"
+        ? "GPS fix unavailable"
+        : "Waiting for GPS permission or Demo Mode";
+
   return (
     <ScrollView
       style={styles.screen}
@@ -74,14 +96,20 @@ export default function HomeScreen() {
     >
       <OfflineBanner isOffline={isOffline} lastUpdatedUtc={cacheTimestamp} queuedCount={queuedReportCount} />
 
+      {cacheIsStale ? (
+        <Card variant="ice" style={{ paddingVertical: 10 }}>
+          <Text style={{ color: COLORS.deepTeal, fontSize: 12, fontWeight: "800" }}>
+            Cached hazard data is older than 6 hours (stale). Reconnect before relying on hazard status.
+          </Text>
+        </Card>
+      ) : null}
+
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.greeting}>
             {user ? `Hello, ${user.full_name.split(" ")[0]}` : "SafeRoute Intelligence"}
           </Text>
-          <Text style={styles.coords}>
-            GPS: {currentLocation ? `${currentLocation.lat.toFixed(4)}, ${currentLocation.lon.toFixed(4)}` : "Locating..."}
-          </Text>
+          <Text style={styles.coords}>{gpsText}</Text>
         </View>
         <TouchableOpacity style={styles.vehiclePill} onPress={() => router.push("/vehicle-select")}>
           <Ionicons
@@ -92,6 +120,25 @@ export default function HomeScreen() {
           <Text style={styles.vehiclePillText}>{vehicleCategory.replace("_", " ").toUpperCase()}</Text>
         </TouchableOpacity>
       </View>
+
+      {!currentLocation ? (
+        <Card style={{ gap: 8 }}>
+          <Text style={{ color: COLORS.icyBlue, fontSize: 12, fontWeight: "700" }}>
+            No GPS position active. Grant location permission or enable Tamil Nadu Demo Mode to preview pre-ingested corridors.
+          </Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <SecondaryButton title="Retry GPS" icon="locate" onPress={loadNearby} style={{ flex: 1 }} />
+            <SecondaryButton
+              title="Enable Demo Mode"
+              icon="map"
+              onPress={async () => {
+                await setDemoMode(true);
+              }}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </Card>
+      ) : null}
 
       {/* Electric Lime Destination Search Bar */}
       <TouchableOpacity activeOpacity={0.9} style={styles.searchBar} onPress={() => router.push("/search")}>
@@ -107,13 +154,15 @@ export default function HomeScreen() {
         <SafeRouteMap
           currentLocation={currentLocation}
           roadSegmentsGeoJson={segmentsGeoJson}
-          hazards={hazards.map((h) => ({
-            report_id: h.report_id,
-            category: h.category,
-            status: h.status,
-            lat: h.location?.coordinates?.[1] ?? 12.9915,
-            lon: h.location?.coordinates?.[0] ?? 80.2337,
-          }))}
+          hazards={hazards
+            .filter((h) => h.location?.coordinates?.length >= 2)
+            .map((h) => ({
+              report_id: h.report_id,
+              category: h.category,
+              status: h.status,
+              lat: h.location.coordinates[1],
+              lon: h.location.coordinates[0],
+            }))}
           zoom={13}
           onSelectSegment={(sid) => router.push(`/segment/${encodeURIComponent(sid)}`)}
           style={styles.mapPreview}
@@ -127,7 +176,7 @@ export default function HomeScreen() {
       {/* Quick Actions */}
       <View style={styles.actionsRow}>
         <PrimaryButton
-          title={routeAnalysis ? "Resume Route" : "Plan Safer Route"}
+          title={routeAnalysis ? "Resume Route" : "Compare Routes"}
           icon="navigate"
           onPress={() => router.push(routeAnalysis ? "/route-comparison" : "/search")}
           style={{ flex: 1 }}
@@ -140,10 +189,9 @@ export default function HomeScreen() {
         />
       </View>
 
-      {/* Nearby Hazards Feed */}
       <SectionHeader
         title="Nearby Road Hazards"
-        subtitle="Verified hazards vs unverified community reports"
+        subtitle="Sanitized safety feed (verified vs unverified reports)"
         right={
           <TouchableOpacity onPress={() => router.push("/(tabs)/alerts")}>
             <Text style={styles.seeAll}>View All</Text>
@@ -155,8 +203,8 @@ export default function HomeScreen() {
         <Card>
           <EmptyState
             icon="shield-checkmark"
-            title="No reported hazards nearby"
-            message="Tap any road segment on the map to inspect ML severity and road-geometry safety profiles."
+            title="No active nearby hazards"
+            message="Tap any mapped corridor segment to inspect road geometry, weather, and experimental ML severity context."
           />
         </Card>
       ) : (
@@ -167,7 +215,9 @@ export default function HomeScreen() {
                 <Text style={styles.hzCat}>{String(hz.category).replace(/_/g, " ").toUpperCase()}</Text>
                 <RiskBadge tier={hz.status === "verified" ? "HIGH" : "MEDIUM"} compact />
               </View>
-              <Text style={styles.hzDesc}>{hz.description}</Text>
+              <Text style={styles.hzDesc}>
+                {hz.description || `${hz.trust_label || "Community report"} • Freshness: ${hz.freshness_status || "unknown"}`}
+              </Text>
               <View style={styles.hzMetaRow}>
                 <Text style={styles.hzMeta}>
                   {hz.status === "verified" ? "Verified hazard" : "Unverified community report"}
@@ -216,7 +266,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  mapPreviewWrap: { height: 220, borderRadius: RADII.lg, overflow: "hidden", borderWidth: 1, borderColor: COLORS.deepTealBorder },
+  mapPreviewWrap: {
+    height: 220,
+    borderRadius: RADII.lg,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: COLORS.deepTealBorder,
+  },
   mapPreview: { flex: 1 },
   expandMapBtn: {
     position: "absolute",

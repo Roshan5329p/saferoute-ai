@@ -1,10 +1,13 @@
 "use client";
 
 import React from "react";
-import { AlertTriangle, HelpCircle, OctagonAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Ban, HelpCircle, OctagonAlert, ShieldCheck } from "lucide-react";
+
+export type RiskBadgeTier = "LOW" | "MEDIUM" | "HIGH" | "PROHIBITED" | "UNKNOWN";
 
 export function RiskBadge({ tier, size = "md" }: { tier: string; size?: "sm" | "md" }) {
-  const norm = tier === "LOW" || tier === "MEDIUM" || tier === "HIGH" ? tier : "UNKNOWN";
+  const norm: RiskBadgeTier =
+    tier === "LOW" || tier === "MEDIUM" || tier === "HIGH" || tier === "PROHIBITED" ? tier : "UNKNOWN";
 
   const config = {
     LOW: {
@@ -22,9 +25,14 @@ export function RiskBadge({ tier, size = "md" }: { tier: string; size?: "sm" | "
       classes: "bg-[#FEE2E2] text-[#DC2626] border-[#DC2626]/40",
       Icon: OctagonAlert,
     },
+    PROHIBITED: {
+      label: "PROHIBITED",
+      classes: "bg-[#7F1D1D] text-[#FEE2E2] border-[#DC2626]/80",
+      Icon: Ban,
+    },
     UNKNOWN: {
       label: "UNKNOWN DATA",
-      classes: "bg-[#E2E8F0] text-[#64748B] border-[#64748B]/40",
+      classes: "bg-[#E2E8F0] text-[#475569] border-[#64748B]/40",
       Icon: HelpCircle,
     },
   }[norm];

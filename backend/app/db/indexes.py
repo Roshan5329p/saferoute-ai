@@ -1,4 +1,4 @@
-"""MongoDB index creation (unique, compound, TTL, and GeoJSON 2dsphere indexes)."""
+"""MongoDB index creation (unique, compound, sparse-idempotency, TTL, and GeoJSON 2dsphere indexes)."""
 
 from __future__ import annotations
 
@@ -13,8 +13,6 @@ async def _create_index_safe(collection: Any, keys: Any, is_mock: bool, **kwargs
     try:
         await collection.create_index(keys, **kwargs)
     except Exception:
-        # In unit tests running against mongomock-motor, certain 2dsphere/TTL options may not be supported;
-        # on real MongoDB Atlas/Community, surface all index creation errors immediately.
         if not is_mock:
             raise
 
@@ -23,6 +21,7 @@ async def ensure_indexes(db: Any) -> None:
     is_mock = is_mock_database(db)
 
     # Users & Vehicles
+    await _create_index_safe(db["users"], [("user_id", ASCENDING)], is_mock, unique=True)
     await _create_index_safe(db["users"], [("email", ASCENDING)], is_mock, unique=True)
     await _create_index_safe(db["vehicles"], [("vehicle_id", ASCENDING)], is_mock, unique=True)
     await _create_index_safe(db["vehicles"], [("user_id", ASCENDING), ("is_active", ASCENDING)], is_mock)
@@ -44,16 +43,37 @@ async def ensure_indexes(db: Any) -> None:
     # ML Model Versions
     await _create_index_safe(db["ml_model_versions"], [("version", ASCENDING)], is_mock, unique=True)
 
-    # Community Hazard Reports (GeoJSON 2dsphere on Point location)
+    # Community Hazard Reports (GeoJSON 2dsphere + user history + idempotency + expiry queries)
     await _create_index_safe(db["hazard_reports"], [("report_id", ASCENDING)], is_mock, unique=True)
     await _create_index_safe(db["hazard_reports"], [("location", GEOSPHERE)], is_mock)
+    await _create_index_safe(
+        db["hazard_reports"],
+        [("idem_compound_key", ASCENDING)],
+        is_mock,
+        unique=True,
+        sparse=True,
+    )
+    await _create_index_safe(
+        db["hazard_reports"],
+        [("user_id", ASCENDING), ("reported_at", DESCENDING)],
+        is_mock,
+    )
     await _create_index_safe(
         db["hazard_reports"],
         [("status", ASCENDING), ("category", ASCENDING), ("reported_at", DESCENDING)],
         is_mock,
     )
+    await _create_index_safe(db["hazard_reports"], [("expires_at", ASCENDING)], is_mock)
 
     # Verification Records
+    await _create_index_safe(db["verification_records"], [("verification_id", ASCENDING)], is_mock, unique=True)
+    await _create_index_safe(
+        db["verification_records"],
+        [("idempotency_key", ASCENDING)],
+        is_mock,
+        unique=True,
+        sparse=True,
+    )
     await _create_index_safe(
         db["verification_records"],
         [("report_id", ASCENDING), ("created_at", DESCENDING)],

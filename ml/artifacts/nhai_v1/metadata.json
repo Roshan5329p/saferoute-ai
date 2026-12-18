@@ -39,6 +39,54 @@
     "is_night",
     "is_weekend"
   ],
+  "known_categories": {
+    "area_type": [
+      "rural",
+      "urban"
+    ],
+    "road_feature": [
+      "four_plus_divided",
+      "single_lane",
+      "three_plus_undivided",
+      "two_lane"
+    ],
+    "road_geometry": [
+      "dip",
+      "flat",
+      "gentle_incline",
+      "hump",
+      "sharp_curve",
+      "slight_curve",
+      "steep_incline",
+      "straight"
+    ],
+    "weather": [
+      "cloudy",
+      "dust_storm",
+      "fine",
+      "hail_sleet",
+      "heavy_rain",
+      "light_rain",
+      "mist_fog",
+      "other",
+      "snow",
+      "strong_wind",
+      "very_cold",
+      "very_hot"
+    ],
+    "vehicle_category": [
+      "car",
+      "heavy_vehicle",
+      "other",
+      "two_wheeler"
+    ]
+  },
+  "calibration_status": "uncalibrated",
+  "safety_fitness": {
+    "fit_for_autonomous_safety_gating": false,
+    "recommended_use": "experimental_advisory_and_shap_research_only",
+    "rationale": "Temporal holdout macro_f1=0.2737, high_risk_recall=0.2078, roc_auc=0.5545, top_label_ece=0.109 indicate weak discriminative power from pre-crash static attributes alone; gated off in safety scoring."
+  },
   "excluded_leakage_columns": [
     "Causes_D",
     "Vehicle_Type_Involved_J_V2",
@@ -85,7 +133,8 @@
   "limitations": [
     "Predicts conditional crash severity if a crash occurs, NOT absolute future crash probability (no AADT traffic exposure denominator).",
     "Trained on 4 NHAI National Highway corridors (Maharashtra, Jharkhand/WB, Tamil Nadu); rural district roads outside NH corridors rely on feature transfer plus OSM geometry rules.",
-    "Original Zenodo CSV contained ~2x exact duplicate rows (8,116 -> 4,053); deduplicated prior to all splitting."
+    "Original Zenodo CSV contained ~2x exact duplicate rows (8,116 -> 4,053); deduplicated prior to all splitting.",
+    "Probabilities are uncalibrated tree leaf empirical frequencies; max_class_probability is NOT a calibrated certainty guarantee."
   ],
-  "trained_at_utc": "2026-12-18T07:12:10.693059+00:00"
+  "trained_at_utc": "2026-12-18T08:39:03.399156+00:00"
 }

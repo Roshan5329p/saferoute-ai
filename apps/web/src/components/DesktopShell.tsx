@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
 import {
   AlertTriangle,
   Bike,
@@ -17,7 +18,13 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { VehicleCategory } from "@/lib/api";
+import { getApiConfigStatus, VehicleCategory } from "@/lib/api";
+
+const VEHICLE_SWITCHERS: { id: VehicleCategory; label: string; Icon: LucideIcon }[] = [
+  { id: "two_wheeler", label: "2W", Icon: Bike },
+  { id: "car", label: "Car", Icon: Car },
+  { id: "heavy_vehicle", label: "HGV", Icon: Bus },
+];
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Route & Risk Map", icon: Map },
@@ -25,6 +32,8 @@ const NAV_ITEMS = [
   { href: "/reports/history", label: "Report History", icon: ClipboardList },
   { href: "/profile", label: "Vehicle & Profile", icon: User },
 ];
+
+const noopSubscribe = () => () => {};
 
 export function DesktopShell({
   title,
@@ -37,6 +46,11 @@ export function DesktopShell({
 }) {
   const pathname = usePathname();
   const { user, vehicleCategory, setVehicleCategory, signOut } = useAuth();
+  const apiNotice = useSyncExternalStore(
+    noopSubscribe,
+    () => getApiConfigStatus().reason,
+    () => null
+  );
 
   return (
     <div className="flex min-h-screen bg-[#102F36] text-[#F4F3E9]">
@@ -96,13 +110,7 @@ export function DesktopShell({
               Active Vehicle Mode
             </p>
             <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { id: "two_wheeler", label: "2W", Icon: Bike },
-                  { id: "car", label: "Car", Icon: Car },
-                  { id: "heavy_vehicle", label: "HGV", Icon: Bus },
-                ] as { id: VehicleCategory; label: string; Icon: any }[]
-              ).map(({ id, label, Icon }) => {
+              {VEHICLE_SWITCHERS.map(({ id, label, Icon }) => {
                 const selected = vehicleCategory === id;
                 return (
                   <button
@@ -166,6 +174,11 @@ export function DesktopShell({
             </span>
           </div>
         </header>
+        {apiNotice ? (
+          <div className="border-b border-amber-500/40 bg-amber-950/80 px-6 py-2.5 text-xs font-medium text-amber-200">
+            <strong className="font-bold">HTTPS Backend Required:</strong> {apiNotice}
+          </div>
+        ) : null}
         <main className="min-h-0 flex-1">{children}</main>
       </div>
     </div>

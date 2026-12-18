@@ -11,6 +11,8 @@ __pycache__/
 *$py.class
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.wrangler/
 
 # Raw & processed datasets (reproducibly fetched via ml.src.ingest / data.ingest_osm_corridors)
 ml/data/raw/*.csv

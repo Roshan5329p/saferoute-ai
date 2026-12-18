@@ -43,16 +43,10 @@ def compute_polyline_metrics(coords: List[List[float]]) -> Dict[str, Any]:
         }
 
     total_len_m = 0.0
-    # Filter micro-points < 4m apart for stable bearing/radius estimation
-    filtered: List[List[float]] = [coords[0]]
-    for pt in coords[1:]:
-        d = haversine_m(coords[coords.index(filtered[-1]) if False else 0][1] if False else filtered[-1][1], filtered[-1][0], pt[1], pt[0])
-        # accumulate true total length across all raw vertices
-        pass
-
     for i in range(len(coords) - 1):
         total_len_m += haversine_m(coords[i][1], coords[i][0], coords[i + 1][1], coords[i + 1][0])
 
+    # Filter micro-points < 8m apart for stable bearing/radius estimation
     filtered = [coords[0]]
     for pt in coords[1:-1]:
         if haversine_m(filtered[-1][1], filtered[-1][0], pt[1], pt[0]) >= 8.0:
@@ -243,14 +237,22 @@ def parse_osm_way_to_segments(
     hgv_tag = str(tags.get("hgv") or "").lower()
     access_tag = str(tags.get("access") or "").lower()
     motor_tag = str(tags.get("motor_vehicle") or "").lower()
-    hgv_allowed = not (
-        hgv_tag == "no"
-        or access_tag in {"no", "private"}
-        or motor_tag in {"no", "private"}
-        or highway in {"footway", "cycleway", "path", "track", "pedestrian", "steps"}
-    )
+    motorcar_tag = str(tags.get("motorcar") or "").lower()
+    motorcycle_tag = str(tags.get("motorcycle") or "").lower()
+    non_motorized_hw = highway in {"footway", "cycleway", "path", "pedestrian", "steps", "bridleway"}
+    closed_access = access_tag in {"no", "private", "closed"} or str(tags.get("construction") or "").lower() != ""
+    motor_restricted = motor_tag in {"no", "private"} or closed_access or non_motorized_hw
 
-    oneway = str(tags.get("oneway") or "").lower() == "yes"
+    hgv_allowed = not (hgv_tag in {"no", "private"} or motor_restricted)
+    car_allowed = not (motorcar_tag in {"no", "private"} or motor_restricted or highway == "track")
+    two_wheeler_allowed = not (motorcycle_tag in {"no", "private"} or motor_restricted or highway in {"motorway", "motorway_link"})
+
+    oneway_raw = str(tags.get("oneway") or "").lower()
+    oneway_norm = "-1" if oneway_raw == "-1" else ("yes" if oneway_raw in {"yes", "true", "1"} else "no")
+    oneway = oneway_norm in {"yes", "-1"}
+    layer_num = _parse_numeric_tag(tags.get("layer"))
+    layer = int(round(layer_num)) if layer_num is not None else 0
+    is_tunnel = str(tags.get("tunnel") or "").lower() in {"yes", "building_passage", "avalanche_protector"}
     road_type_s19, road_class_s19 = _map_s19_road_meta(highway, oneway)
 
     # Honest area_type inference from corridor/highway metadata
@@ -287,10 +289,20 @@ def parse_osm_way_to_segments(
                 "lanes": lanes,
                 "lit": lit,
                 "is_bridge": is_bridge,
+                "is_tunnel": is_tunnel,
+                "layer": layer,
+                "oneway": oneway_norm,
+                "access_tag": access_tag or None,
+                "motor_vehicle_tag": motor_tag or None,
+                "motorcycle_tag": motorcycle_tag or None,
+                "hgv_tag": hgv_tag or None,
+                "is_closed": closed_access,
                 "maxspeed_kmh": maxspeed_kmh,
                 "maxheight_m": maxheight_m,
                 "maxweight_t": maxweight_t,
                 "hgv_allowed": hgv_allowed,
+                "car_allowed": car_allowed,
+                "two_wheeler_allowed": two_wheeler_allowed,
                 "length_m": metrics["length_m"],
                 "curvature_deg_per_km": metrics["curvature_deg_per_km"],
                 "max_turn_angle_deg": metrics["max_turn_angle_deg"],

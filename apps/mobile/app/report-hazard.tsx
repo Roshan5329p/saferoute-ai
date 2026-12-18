@@ -4,8 +4,8 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "../src/api/client";
 import { Card, PrimaryButton } from "../src/components/ui";
-import { useApp } from "../src/context/AppContext";
-import { enqueueOfflineReport } from "../src/storage/offlineCache";
+import { DEMO_CORRIDOR_CENTER, useApp } from "../src/context/AppContext";
+import { enqueueOfflineReport, recordDiagnosticEvent } from "../src/storage/offlineCache";
 import { COLORS, RADII, SPACING } from "../src/theme/tokens";
 
 const CATEGORIES = [
@@ -24,7 +24,7 @@ const CATEGORIES = [
 
 export default function ReportHazardScreen() {
   const router = useRouter();
-  const { user, currentLocation, refreshCurrentLocation, refreshQueueCount } = useApp();
+  const { user, currentLocation, demoMode, refreshCurrentLocation, refreshQueueCount } = useApp();
   const [category, setCategory] = useState("pothole");
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -49,7 +49,16 @@ export default function ReportHazardScreen() {
     }
 
     setSubmitting(true);
-    const loc = (await refreshCurrentLocation()) || currentLocation || { lat: 12.9915, lon: 80.2337 };
+    const loc = (await refreshCurrentLocation()) || currentLocation || (demoMode ? DEMO_CORRIDOR_CENTER : null);
+    if (!loc) {
+      setSubmitting(false);
+      Alert.alert(
+        "GPS Location Required",
+        "Could not acquire GPS fix. Grant location permission or enable Demo Mode in Settings before reporting."
+      );
+      return;
+    }
+    const clientReportId = `mob-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
     const payload = {
       category,
       lat: loc.lat,
@@ -57,6 +66,7 @@ export default function ReportHazardScreen() {
       description: description.trim(),
       image_url: imageUrl.trim() || null,
       reported_while_stopped: true,
+      client_report_id: clientReportId,
     };
 
     try {
@@ -66,12 +76,17 @@ export default function ReportHazardScreen() {
         res.message || "Your report is pending authority verification.",
         [{ text: "View History", onPress: () => router.replace("/report-history") }]
       );
-    } catch {
+    } catch (err) {
+      await recordDiagnosticEvent(
+        "report_hazard",
+        "REPORT_QUEUED_OFFLINE",
+        err instanceof Error ? err.message : "Network submit failed; saved to SQLite"
+      );
       await enqueueOfflineReport(payload);
       await refreshQueueCount();
       Alert.alert(
         "Queued Offline",
-        "No network connection. Your report has been saved locally in SQLite and will sync when connectivity returns.",
+        "Could not submit immediately. Saved safely in SQLite with idempotency key for sync when online.",
         [{ text: "OK", onPress: () => router.replace("/report-history") }]
       );
     } finally {

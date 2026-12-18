@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Compass, LogIn } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { webApi } from "@/lib/api";
+import { getErrorMessage } from "@/lib/types";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -23,8 +24,8 @@ export default function LoginPage() {
       const res = await webApi.login({ email: email.trim(), password });
       await setSession(res.access_token, res.user);
       router.push(res.user?.role === "authority_admin" ? "/admin" : "/dashboard");
-    } catch (err: any) {
-      setError(err.message || "Invalid email or password.");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Invalid email or password."));
     } finally {
       setLoading(false);
     }

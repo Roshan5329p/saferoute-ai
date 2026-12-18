@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
@@ -15,6 +16,8 @@ from backend.app.services.geocoding_service import GeocodingService
 from backend.app.services.route_optimizer import RouteOptimizer
 from backend.app.services.routing_service import RoutingService
 from ml.src.api import get_ml_service
+
+logger = logging.getLogger("saferoute.maps")
 
 router = APIRouter(prefix="/maps", tags=["Maps & Routing"])
 _geocoder = GeocodingService()
@@ -36,17 +39,18 @@ class GenerateRouteRequest(BaseModel):
 @router.get("/search")
 async def search_places(
     q: str = Query(..., min_length=2, max_length=160),
-    lat: float = Query(12.9915, ge=-90.0, le=90.0),
-    lon: float = Query(80.2337, ge=-180.0, le=180.0),
+    lat: Optional[float] = Query(default=None, ge=-90.0, le=90.0),
+    lon: Optional[float] = Query(default=None, ge=-180.0, le=180.0),
     limit: int = Query(6, ge=1, le=15),
 ) -> Dict[str, Any]:
     try:
         items = await _geocoder.search(query=q, lat=lat, lon=lon, limit=limit)
-    except Exception as exc:
+    except Exception:
+        logger.exception("Geocoding search provider failure")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Geocoding search failed: {exc}",
-        ) from exc
+            detail="Geocoding search service is temporarily unavailable.",
+        )
     return {"query": q, "count": len(items), "results": items}
 
 
@@ -57,11 +61,12 @@ async def reverse_geocode(
 ) -> Dict[str, Any]:
     try:
         return await _geocoder.reverse(lat=lat, lon=lon)
-    except Exception as exc:
+    except Exception:
+        logger.exception("Reverse geocoding provider failure")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Reverse geocoding failed: {exc}",
-        ) from exc
+            detail="Reverse geocoding service is temporarily unavailable.",
+        )
 
 
 @router.post("/routes/generate")
@@ -81,11 +86,12 @@ async def generate_routes(
             weight_tons=req.weight_tons,
             width_m=req.width_m,
         )
-    except Exception as exc:
+    except Exception:
+        logger.exception("Routing provider failure during /routes/generate")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Routing provider failed: {exc}",
-        ) from exc
+            detail="Routing provider is temporarily unavailable.",
+        )
 
     now = datetime.now(timezone.utc)
     stored_routes: List[Dict[str, Any]] = []
@@ -107,7 +113,7 @@ async def generate_routes(
             "created_at": now,
         }
         await db["routes"].insert_one(doc)
-        out = {k: v for k, v in doc.items() if k != "_id"}
+        out = {k: v for k, v in doc.items() if k not in {"_id", "user_id"}}
         out["created_at"] = now.isoformat()
         stored_routes.append(out)
 
@@ -139,11 +145,14 @@ async def analyze_routes(
                 "width_m": req.width_m,
             },
         )
-    except Exception as exc:
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Route analysis failed")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Route safety analysis failed: {exc}",
-        ) from exc
+            detail="Route safety analysis service is temporarily unavailable.",
+        )
 
     now = datetime.now(timezone.utc)
     for rt in analysis["routes"]:
@@ -153,6 +162,7 @@ async def analyze_routes(
             "origin": {"type": "Point", "coordinates": [req.origin_lon, req.origin_lat]},
             "destination": {"type": "Point", "coordinates": [req.dest_lon, req.dest_lat]},
             "recommended_route_id": analysis["recommended_route_id"],
+            "route_status": analysis["route_status"],
             "tradeoff_explanation": analysis["tradeoff_explanation"],
             "created_at": now,
         }
@@ -163,7 +173,7 @@ async def analyze_routes(
 
 @router.get("/routes/{route_id}/segments")
 async def get_route_segments_geojson(route_id: str, db: Any = Depends(get_database)) -> Dict[str, Any]:
-    doc = await db["routes"].find_one({"route_id": route_id}, {"_id": 0})
+    doc = await db["routes"].find_one({"route_id": route_id}, {"_id": 0, "user_id": 0})
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Route not found.")
 
@@ -183,7 +193,7 @@ async def get_route_segments_geojson(route_id: str, db: Any = Depends(get_databa
 
 @router.get("/routes/{route_id}")
 async def get_route(route_id: str, db: Any = Depends(get_database)) -> Dict[str, Any]:
-    doc = await db["routes"].find_one({"route_id": route_id}, {"_id": 0})
+    doc = await db["routes"].find_one({"route_id": route_id}, {"_id": 0, "user_id": 0})
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Route not found.")
     if isinstance(doc.get("created_at"), datetime):

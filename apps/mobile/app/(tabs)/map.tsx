@@ -5,13 +5,15 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "../../src/api/client";
 import { SafeRouteMap } from "../../src/components/SafeRouteMap";
-import { useApp } from "../../src/context/AppContext";
+import { DEMO_CORRIDOR_CENTER, useApp } from "../../src/context/AppContext";
+import { recordDiagnosticEvent } from "../../src/storage/offlineCache";
 import { COLORS, RADII, SPACING } from "../../src/theme/tokens";
 
 export default function MapTabScreen() {
   const router = useRouter();
   const {
     currentLocation,
+    demoMode,
     refreshCurrentLocation,
     vehicleCategory,
     routeAnalysis,
@@ -23,7 +25,8 @@ export default function MapTabScreen() {
   const [hazards, setHazards] = useState<any[]>([]);
 
   const loadMapOverlay = useCallback(async () => {
-    const loc = currentLocation || { lat: 12.9915, lon: 80.2337 };
+    const loc = currentLocation || (demoMode ? DEMO_CORRIDOR_CENTER : null);
+    if (!loc) return;
     try {
       const [segs, hzs] = await Promise.all([
         api.getRoadSegments(loc.lat, loc.lon, 2500),
@@ -32,10 +35,11 @@ export default function MapTabScreen() {
       setSegmentsGeoJson(segs);
       setHazards(hzs.hazards || []);
       setIsOffline(false);
-    } catch {
+    } catch (err) {
       setIsOffline(true);
+      await recordDiagnosticEvent("map_tab", "MAP_OVERLAY_OFFLINE", err instanceof Error ? err.message : "Failed");
     }
-  }, [currentLocation, setIsOffline]);
+  }, [currentLocation, demoMode, setIsOffline]);
 
   useEffect(() => {
     loadMapOverlay();
@@ -48,13 +52,15 @@ export default function MapTabScreen() {
         roadSegmentsGeoJson={segmentsGeoJson}
         routes={routeAnalysis?.routes}
         selectedRouteId={selectedRouteId}
-        hazards={hazards.map((h) => ({
-          report_id: h.report_id,
-          category: h.category,
-          status: h.status,
-          lat: h.location?.coordinates?.[1] ?? 12.9915,
-          lon: h.location?.coordinates?.[0] ?? 80.2337,
-        }))}
+        hazards={hazards
+          .filter((h) => h.location?.coordinates?.length >= 2)
+          .map((h) => ({
+            report_id: h.report_id,
+            category: h.category,
+            status: h.status,
+            lat: h.location.coordinates[1],
+            lon: h.location.coordinates[0],
+          }))}
         zoom={13.5}
         onSelectSegment={(sid) => router.push(`/segment/${encodeURIComponent(sid)}`)}
         style={styles.fullMap}

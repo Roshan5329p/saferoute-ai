@@ -3,14 +3,15 @@
 import React, { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import type { AnalyzedRoute, HazardSummary, RoadSegmentsGeoJson } from "@/lib/types";
 
 interface WebRiskMapProps {
   center?: [number, number]; // [lon, lat]
   zoom?: number;
-  roadSegmentsGeoJson?: any | null;
-  routes?: any[];
+  roadSegmentsGeoJson?: RoadSegmentsGeoJson | null;
+  routes?: AnalyzedRoute[];
   selectedRouteId?: string | null;
-  hazards?: any[];
+  hazards?: HazardSummary[];
   onSelectSegment?: (segmentId: string) => void;
 }
 
@@ -28,7 +29,10 @@ export function WebRiskMap({
   const readyRef = useRef(false);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const onSelectRef = useRef(onSelectSegment);
-  onSelectRef.current = onSelectSegment;
+
+  useEffect(() => {
+    onSelectRef.current = onSelectSegment;
+  }, [onSelectSegment]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -103,7 +107,7 @@ export function WebRiskMap({
         type: "line",
         source: "selected-route-segments",
         paint: {
-          "line-color": ["coalesce", ["get", "risk_color"], "#E6FF58"],
+          "line-color": ["coalesce", ["get", "risk_color"], "#64748B"],
           "line-width": 5.5,
           "line-opacity": 0.98,
         },
@@ -141,14 +145,14 @@ export function WebRiskMap({
 
     const segSrc = map.getSource("road-segments") as maplibregl.GeoJSONSource | undefined;
     if (segSrc && roadSegmentsGeoJson) {
-      segSrc.setData(roadSegmentsGeoJson);
+      segSrc.setData(roadSegmentsGeoJson as GeoJSON.FeatureCollection);
     }
 
     const selected = (routes || []).find((r) => r.route_id === selectedRouteId) || routes?.[0];
-    const altFeatures = (routes || [])
+    const altFeatures: GeoJSON.Feature[] = (routes || [])
       .filter((r) => !selected || r.route_id !== selected.route_id)
       .map((r) => ({
-        type: "Feature" as const,
+        type: "Feature",
         geometry: r.geometry,
         properties: { route_id: r.route_id },
       }));
@@ -158,8 +162,8 @@ export function WebRiskMap({
       altSrc.setData({ type: "FeatureCollection", features: altFeatures });
     }
 
-    const selectedSegFeatures = (selected?.segments || []).map((s: any) => ({
-      type: "Feature" as const,
+    const selectedSegFeatures: GeoJSON.Feature[] = (selected?.segments || []).map((s) => ({
+      type: "Feature",
       geometry: s.geometry,
       properties: {
         segment_id: s.segment_id,
@@ -173,8 +177,8 @@ export function WebRiskMap({
       selSrc.setData({ type: "FeatureCollection", features: selectedSegFeatures });
       if (selectedSegFeatures.length > 0) {
         const bounds = new maplibregl.LngLatBounds();
-        selectedSegFeatures.forEach((f: any) => {
-          (f.geometry?.coordinates || []).forEach((c: [number, number]) => bounds.extend(c));
+        (selected?.segments || []).forEach((seg) => {
+          seg.geometry.coordinates.forEach((c) => bounds.extend(c));
         });
         if (!bounds.isEmpty()) {
           map.fitBounds(bounds, { padding: 56, duration: 500 });
@@ -195,18 +199,26 @@ export function WebRiskMap({
       const el = document.createElement("div");
       el.className = "h-3.5 w-3.5 rounded-full border-2 border-white shadow-md cursor-pointer";
       el.style.backgroundColor = h.status === "verified" ? "#DC2626" : "#D97706";
+
+      // Build popup DOM nodes with textContent (XSS-safe — never inject HTML strings)
+      const popupNode = document.createElement("div");
+      popupNode.style.color = "#102F36";
+      popupNode.style.fontSize = "12px";
+
+      const titleEl = document.createElement("strong");
+      titleEl.textContent = String(h.category || "hazard").replace(/_/g, " ");
+      popupNode.appendChild(titleEl);
+      popupNode.appendChild(document.createElement("br"));
+
+      const statusSpan = document.createElement("span");
+      statusSpan.textContent = `${h.status === "verified" ? "Verified Hazard" : "Unverified Report"} (${
+        h.freshness_status || "unknown"
+      })`;
+      popupNode.appendChild(statusSpan);
+
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([coords[0], coords[1]])
-        .setPopup(
-          new maplibregl.Popup({ offset: 12 }).setHTML(
-            `<div style="color:#102F36;font-size:12px;"><strong>${String(h.category || "hazard").replace(
-              /_/g,
-              " "
-            )}</strong><br/>${h.status === "verified" ? "Verified Hazard" : "Unverified Community Report"}<br/>${
-              h.description || ""
-            }</div>`
-          )
-        )
+        .setPopup(new maplibregl.Popup({ offset: 12 }).setDOMContent(popupNode))
         .addTo(map);
       markersRef.current.push(marker);
     });
@@ -216,7 +228,6 @@ export function WebRiskMap({
     <div className="relative h-full w-full overflow-hidden bg-[#102F36]">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Floating Legend */}
       <div className="pointer-events-none absolute top-4 left-4 flex flex-wrap items-center gap-3 rounded-xl border border-[#235763] bg-[#102F36]/92 px-3.5 py-2 text-xs text-[#F4F3E9] shadow-lg backdrop-blur">
         <span className="flex items-center gap-1.5 font-semibold">
           <span className="h-2.5 w-2.5 rounded-full bg-[#16A34A]" /> Low Risk

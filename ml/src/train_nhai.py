@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 import shap
 from sklearn.compose import ColumnTransformer
+from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
@@ -30,7 +31,7 @@ from sklearn.metrics import (
     f1_score,
     roc_auc_score,
 )
-from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
+from sklearn.model_selection import GroupShuffleSplit, StratifiedGroupKFold, StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
@@ -43,6 +44,11 @@ from ml.src.codebooks import (
     NHAI_MODEL_NUMERIC_FEATURES,
     SEVERITY_LABELS,
     SEVERITY_ORDER,
+)
+from ml.src.metrics_utils import (
+    compute_multiclass_brier,
+    compute_top_label_ece,
+    fatal_false_negative_breakdown,
 )
 
 ML_ROOT = Path(__file__).resolve().parent.parent
@@ -100,6 +106,9 @@ def _evaluate_predictions(y_true: np.ndarray, y_pred: np.ndarray, y_prob: np.nda
         "weighted_f1": round(float(f1_score(y_true, y_pred, average="weighted", zero_division=0)), 4),
         "roc_auc_ovr_macro": round(roc_auc, 4) if roc_auc is not None else None,
         "high_risk_recall": per_class["HIGH"]["recall"],
+        "brier_score_multiclass": compute_multiclass_brier(y_true, y_prob, num_classes=3),
+        "top_label_ece": compute_top_label_ece(y_true, y_prob, n_bins=10),
+        "fatal_false_negatives": fatal_false_negative_breakdown(y_true, y_pred),
         "per_class": per_class,
         "confusion_matrix_labels": SEVERITY_ORDER,
         "confusion_matrix": cm,
@@ -156,8 +165,8 @@ def _tune_candidates(X_train: pd.DataFrame, y_train: np.ndarray, groups: pd.Seri
     for depth in [4, 6, 8]:
         for leaf in [5, 15]:
             cv = _cross_val_score_model(
-                lambda d=depth, l=leaf: DecisionTreeClassifier(
-                    max_depth=d, min_samples_leaf=l, class_weight="balanced", random_state=RANDOM_STATE
+                lambda d=depth, leaf_sz=leaf: DecisionTreeClassifier(
+                    max_depth=d, min_samples_leaf=leaf_sz, class_weight="balanced", random_state=RANDOM_STATE
                 ),
                 X_train,
                 y_train,
@@ -176,19 +185,19 @@ def _tune_candidates(X_train: pd.DataFrame, y_train: np.ndarray, groups: pd.Seri
     }
 
     # 2. Random Forest (tuned via spatial-block CV)
-    best_rf_cfg = {"n_estimators": 250, "max_depth": 8, "min_samples_leaf": 5}
+    best_rf_cfg: Dict[str, Any] = {"n_estimators": 250, "max_depth": 8, "min_samples_leaf": 5}
     best_rf_cv = {"selection_score": -1.0}
     for n_est in [200, 350]:
-        for depth in [6, 10, None]:
+        for rf_depth in [6, 10, None]:
             for leaf in [3, 8]:
                 cv = _cross_val_score_model(
-                    lambda n=n_est, d=depth, l=leaf: RandomForestClassifier(
+                    lambda n=n_est, d=rf_depth, leaf_sz=leaf: RandomForestClassifier(
                         n_estimators=n,
                         max_depth=d,
-                        min_samples_leaf=l,
+                        min_samples_leaf=leaf_sz,
                         class_weight="balanced_subsample",
                         random_state=RANDOM_STATE,
-                        n_jobs=-1,
+                        n_jobs=1,
                     ),
                     X_train,
                     y_train,
@@ -196,13 +205,13 @@ def _tune_candidates(X_train: pd.DataFrame, y_train: np.ndarray, groups: pd.Seri
                 )
                 if cv["selection_score"] > best_rf_cv["selection_score"]:
                     best_rf_cv = cv
-                    best_rf_cfg = {"n_estimators": n_est, "max_depth": depth, "min_samples_leaf": leaf}
+                    best_rf_cfg = {"n_estimators": n_est, "max_depth": rf_depth, "min_samples_leaf": leaf}
     candidates["random_forest"] = {
         "params": best_rf_cfg,
         "cv": best_rf_cv,
         "use_sample_weight": False,
         "factory": lambda cfg=best_rf_cfg: RandomForestClassifier(
-            **cfg, class_weight="balanced_subsample", random_state=RANDOM_STATE, n_jobs=-1
+            **cfg, class_weight="balanced_subsample", random_state=RANDOM_STATE, n_jobs=1
         ),
     }
 
@@ -213,17 +222,17 @@ def _tune_candidates(X_train: pd.DataFrame, y_train: np.ndarray, groups: pd.Seri
         for depth in [3, 5]:
             for lr in [0.03, 0.08]:
                 cv = _cross_val_score_model(
-                    lambda n=n_est, d=depth, l=lr: XGBClassifier(
+                    lambda n=n_est, d=depth, lr_val=lr: XGBClassifier(
                         n_estimators=n,
                         max_depth=d,
-                        learning_rate=l,
+                        learning_rate=lr_val,
                         subsample=0.85,
                         colsample_bytree=0.85,
                         objective="multi:softprob",
                         num_class=3,
                         eval_metric="mlogloss",
                         random_state=RANDOM_STATE,
-                        n_jobs=-1,
+                        n_jobs=1,
                     ),
                     X_train,
                     y_train,
@@ -244,7 +253,7 @@ def _tune_candidates(X_train: pd.DataFrame, y_train: np.ndarray, groups: pd.Seri
             num_class=3,
             eval_metric="mlogloss",
             random_state=RANDOM_STATE,
-            n_jobs=-1,
+            n_jobs=1,
         ),
     }
 
@@ -292,7 +301,7 @@ def _compute_global_shap(pipe: Pipeline, X_sample: pd.DataFrame, model_name: str
         mean_abs = np.mean(np.abs(shap_vals), axis=0)
         high_abs = mean_abs
 
-    items = []
+    items: List[Dict[str, Any]] = []
     for fname, m_val, h_val in zip(feature_names, mean_abs, high_abs):
         items.append(
             {
@@ -301,7 +310,7 @@ def _compute_global_shap(pipe: Pipeline, X_sample: pd.DataFrame, model_name: str
                 "high_risk_mean_abs_shap": round(float(h_val), 5),
             }
         )
-    items.sort(key=lambda x: x["mean_abs_shap"], reverse=True)
+    items.sort(key=lambda x: float(x["mean_abs_shap"]), reverse=True)
     return items[:15]
 
 
@@ -362,20 +371,45 @@ def train_and_evaluate() -> Dict[str, Any]:
     winner_pipe = fitted_pipelines[winner_name]
     print(f"[WINNER] Selected {winner_name} via Spatial-Block CV selection_score={candidates[winner_name]['cv']['selection_score']:.4f}")
 
+    # Dummy baselines for honest comparison against chance/majority class
+    baselines: Dict[str, Any] = {}
+    for strat in ("most_frequent", "stratified"):
+        dummy = Pipeline([("prep", _build_preprocessor()), ("clf", DummyClassifier(strategy=strat, random_state=RANDOM_STATE))])
+        dummy.fit(X_train, y_train)
+        d_pred = dummy.predict(X_test)
+        d_prob = dummy.predict_proba(X_test)
+        baselines[f"dummy_{strat}"] = _evaluate_predictions(y_test, d_pred, d_prob)
+
+    # Explicit spatial holdout evaluation (20% of unique 10km chainage blocks held out completely)
+    gss = GroupShuffleSplit(n_splits=1, test_size=0.20, random_state=RANDOM_STATE)
+    sp_tr_idx, sp_te_idx = next(gss.split(X_train, y_train, groups_train))
+    sp_pipe = Pipeline([("prep", _build_preprocessor()), ("clf", candidates[winner_name]["factory"]())])
+    if candidates[winner_name]["use_sample_weight"]:
+        sp_sw = compute_sample_weight(class_weight="balanced", y=y_train[sp_tr_idx])
+        sp_pipe.fit(X_train.iloc[sp_tr_idx], y_train[sp_tr_idx], clf__sample_weight=sp_sw)
+    else:
+        sp_pipe.fit(X_train.iloc[sp_tr_idx], y_train[sp_tr_idx])
+    spatial_holdout_metrics = _evaluate_predictions(
+        y_train[sp_te_idx], sp_pipe.predict(X_train.iloc[sp_te_idx]), sp_pipe.predict_proba(X_train.iloc[sp_te_idx])
+    )
+    spatial_holdout_metrics["held_out_blocks"] = int(groups_train.iloc[sp_te_idx].nunique())
+    spatial_holdout_metrics["held_out_rows"] = int(len(sp_te_idx))
+
     # Permutation importance on untouched temporal test set
     perm = permutation_importance(
-        winner_pipe, X_test, y_test, n_repeats=10, random_state=RANDOM_STATE, scoring="f1_macro", n_jobs=-1
+        winner_pipe, X_test, y_test, n_repeats=10, random_state=RANDOM_STATE, scoring="f1_macro", n_jobs=1
     )
+    perm_raw: List[Dict[str, Any]] = [
+        {
+            "feature": feat,
+            "importance_mean": round(float(m), 5),
+            "importance_std": round(float(s), 5),
+        }
+        for feat, m, s in zip(NHAI_ALL_MODEL_FEATURES, perm.importances_mean, perm.importances_std)
+    ]
     perm_items = sorted(
-        [
-            {
-                "feature": feat,
-                "importance_mean": round(float(m), 5),
-                "importance_std": round(float(s), 5),
-            }
-            for feat, m, s in zip(NHAI_ALL_MODEL_FEATURES, perm.importances_mean, perm.importances_std)
-        ],
-        key=lambda x: x["importance_mean"],
+        perm_raw,
+        key=lambda x: float(x["importance_mean"]),
         reverse=True,
     )
 
@@ -402,12 +436,19 @@ def train_and_evaluate() -> Dict[str, Any]:
             "test_class_counts": {SEVERITY_LABELS[int(k)]: int(v) for k, v in pd.Series(y_test).value_counts().items()},
         },
         "candidate_models": results_table,
+        "baselines": baselines,
         "winner_test_metrics": results_table[winner_name]["temporal_test_metrics"],
+        "winner_spatial_holdout_metrics": spatial_holdout_metrics,
         "winner_shap_global_top15": shap_global,
         "winner_permutation_importance_test": perm_items,
         "trained_at_utc": trained_at,
     }
 
+    known_categories = {
+        col: sorted(str(v) for v in X_train[col].dropna().unique().tolist())
+        for col in NHAI_MODEL_CATEGORICAL_FEATURES
+    }
+    winner_test = results_table[winner_name]["temporal_test_metrics"]
     metadata_payload = {
         "version": MODEL_VERSION,
         "algorithm": winner_name,
@@ -420,12 +461,24 @@ def train_and_evaluate() -> Dict[str, Any]:
         "categorical_features": NHAI_MODEL_CATEGORICAL_FEATURES,
         "numeric_features": NHAI_MODEL_NUMERIC_FEATURES,
         "all_features": NHAI_ALL_MODEL_FEATURES,
+        "known_categories": known_categories,
+        "calibration_status": "uncalibrated",
+        "safety_fitness": {
+            "fit_for_autonomous_safety_gating": False,
+            "recommended_use": "experimental_advisory_and_shap_research_only",
+            "rationale": (
+                f"Temporal holdout macro_f1={winner_test['macro_f1']}, high_risk_recall={winner_test['high_risk_recall']}, "
+                f"roc_auc={winner_test['roc_auc_ovr_macro']}, top_label_ece={winner_test['top_label_ece']} "
+                "indicate weak discriminative power from pre-crash static attributes alone; gated off in safety scoring."
+            ),
+        },
         "excluded_leakage_columns": ["Causes_D", "Vehicle_Type_Involved_J_V2", "Accident_Location_A_Chainage_km"],
         "transformed_feature_names": list(winner_pipe.named_steps["prep"].get_feature_names_out()),
         "limitations": [
             "Predicts conditional crash severity if a crash occurs, NOT absolute future crash probability (no AADT traffic exposure denominator).",
             "Trained on 4 NHAI National Highway corridors (Maharashtra, Jharkhand/WB, Tamil Nadu); rural district roads outside NH corridors rely on feature transfer plus OSM geometry rules.",
             "Original Zenodo CSV contained ~2x exact duplicate rows (8,116 -> 4,053); deduplicated prior to all splitting.",
+            "Probabilities are uncalibrated tree leaf empirical frequencies; max_class_probability is NOT a calibrated certainty guarantee.",
         ],
         "trained_at_utc": trained_at,
     }

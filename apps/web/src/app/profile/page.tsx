@@ -1,53 +1,69 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { DesktopShell } from "@/components/DesktopShell";
 import { useAuth } from "@/context/AuthContext";
 import { VehicleCategory, webApi } from "@/lib/api";
+import { getErrorMessage, type JourneyRecord } from "@/lib/types";
 
 export default function ProfilePage() {
   const { user, vehicles, refreshSession } = useAuth();
-  const [journeys, setJourneys] = useState<any[]>([]);
+  const [journeys, setJourneys] = useState<JourneyRecord[]>([]);
+  const [journeyError, setJourneyError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [cat, setCat] = useState<VehicleCategory>("two_wheeler");
   const [label, setLabel] = useState("");
   const [heightM, setHeightM] = useState("3.8");
   const [weightT, setWeightT] = useState("12.0");
 
-  const loadJourneys = useCallback(async () => {
-    if (!user) return;
-    try {
-      const res = await webApi.listJourneyHistory();
-      setJourneys(res.journeys || []);
-    } catch {
-      setJourneys([]);
-    }
-  }, [user]);
-
   useEffect(() => {
-    loadJourneys();
-  }, [loadJourneys]);
+    if (!user) return;
+    let active = true;
+    const fetchHistory = async () => {
+      try {
+        const res = await webApi.listJourneyHistory();
+        if (active) {
+          setJourneys(res.journeys || []);
+          setJourneyError(null);
+        }
+      } catch (err: unknown) {
+        if (active) {
+          setJourneyError(getErrorMessage(err, "Failed to load journey history."));
+        }
+      }
+    };
+    void fetchHistory();
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const handleAddVehicle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    await webApi.createVehicle({
-      category: cat,
-      label: label.trim() || `My ${cat.replace("_", " ")}`,
-      height_m: cat === "heavy_vehicle" ? parseFloat(heightM) : null,
-      weight_tons: cat === "heavy_vehicle" ? parseFloat(weightT) : null,
-      set_active: true,
-    });
-    setLabel("");
-    await refreshSession();
+    setActionError(null);
+    try {
+      await webApi.createVehicle({
+        category: cat,
+        label: label.trim() || `My ${cat.replace("_", " ")}`,
+        height_m: cat === "heavy_vehicle" ? parseFloat(heightM) : null,
+        weight_tons: cat === "heavy_vehicle" ? parseFloat(weightT) : null,
+        set_active: true,
+      });
+      setLabel("");
+      await refreshSession();
+    } catch (err: unknown) {
+      setActionError(getErrorMessage(err, "Failed to create vehicle profile."));
+    }
   };
 
   return (
     <DesktopShell title="User Profile & Vehicles" subtitle="Manage multi-vehicle specs and private journey summaries">
       <div className="mx-auto max-w-5xl space-y-6 p-8">
         {!user ? (
-          <div className="rounded-3xl border border-[#235763] bg-[#0B2227] p-8 text-center space-y-4">
+          <div className="space-y-4 rounded-3xl border border-[#235763] bg-[#0B2227] p-8 text-center">
             <h2 className="font-display text-xl font-bold">Sign in to manage saved vehicles &amp; journeys</h2>
             <Link
               href="/login"
@@ -58,6 +74,12 @@ export default function ProfilePage() {
           </div>
         ) : (
           <>
+            {actionError ? (
+              <div className="rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/15 px-4 py-2.5 text-xs font-semibold text-[#FCA5A5]">
+                {actionError}
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {/* Saved Vehicles */}
               <div className="space-y-4 rounded-3xl border border-[#235763] bg-[#0B2227] p-6">
@@ -82,8 +104,12 @@ export default function ProfilePage() {
                           <button
                             type="button"
                             onClick={async () => {
-                              await webApi.selectVehicle(v.vehicle_id);
-                              await refreshSession();
+                              try {
+                                await webApi.selectVehicle(v.vehicle_id);
+                                await refreshSession();
+                              } catch (err: unknown) {
+                                setActionError(getErrorMessage(err, "Could not switch vehicle."));
+                              }
                             }}
                             className="rounded-lg bg-[#E6FF58] px-3 py-1 text-xs font-extrabold text-[#102F36]"
                           >
@@ -97,8 +123,12 @@ export default function ProfilePage() {
                         <button
                           type="button"
                           onClick={async () => {
-                            await webApi.deleteVehicle(v.vehicle_id);
-                            await refreshSession();
+                            try {
+                              await webApi.deleteVehicle(v.vehicle_id);
+                              await refreshSession();
+                            } catch (err: unknown) {
+                              setActionError(getErrorMessage(err, "Could not delete vehicle."));
+                            }
                           }}
                           className="rounded-lg border border-[#235763] p-1.5 text-[#9EC0C4] hover:text-[#DC2626]"
                         >
@@ -167,7 +197,9 @@ export default function ProfilePage() {
             {/* Journey History */}
             <div className="rounded-3xl border border-[#235763] bg-[#0B2227] p-6">
               <h2 className="font-display mb-4 text-lg font-bold text-[#F4F3E9]">Private Journey History</h2>
-              {journeys.length === 0 ? (
+              {journeyError ? (
+                <p className="text-xs font-semibold text-[#FCA5A5]">{journeyError}</p>
+              ) : journeys.length === 0 ? (
                 <p className="text-xs text-[#9EC0C4]">No completed journeys recorded on this account yet.</p>
               ) : (
                 <table className="w-full text-left text-xs">
@@ -184,7 +216,7 @@ export default function ProfilePage() {
                     {journeys.map((j) => (
                       <tr key={j.journey_id}>
                         <td className="py-2.5 font-bold">{j.dest_name || "Route Trip"}</td>
-                        <td className="py-2.5 uppercase text-[#D8EFF0]">{j.vehicle_category}</td>
+                        <td className="py-2.5 text-[#D8EFF0] uppercase">{j.vehicle_category}</td>
                         <td className="font-mono-tabular py-2.5">
                           {(Number(j.distance_traveled_m || 0) / 1000).toFixed(2)} km
                         </td>

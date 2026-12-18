@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import List
 
-import pytest
 from fastapi.testclient import TestClient
 from mongomock_motor import AsyncMongoMockClient
 
@@ -181,6 +179,7 @@ def test_route_optimizer_anti_dilution_and_hgv_prohibition(monkeypatch):
             await mock_db["road_segments"].insert_one(
                 {
                     "segment_id": f"SAFE-DIV-{i}",
+                    "osm_way_id": 5000 + i,
                     "name": "Divided Safe Highway",
                     "area_type": "urban",
                     "road_feature": "four_plus_divided",
@@ -246,7 +245,7 @@ def test_route_optimizer_anti_dilution_and_hgv_prohibition(monkeypatch):
     assert rt_a["high_risk_segment_count"] >= 1
     assert rt_a["composite_risk_score"] > rt_b["composite_risk_score"]
     assert res_2w["recommended_route_id"] == rt_b["route_id"]
-    assert "lower estimated risk" in res_2w["tradeoff_explanation"]
+    assert "lower estimated heuristic risk" in res_2w["tradeoff_explanation"]
 
     # 2. Heavy vehicle: Route A crosses hgv_allowed=False -> incompatible and NEVER recommended
     res_hgv = asyncio.run(optimizer.analyze_routes(mock_db, 12.90, 80.15, 12.90, 80.33, "heavy_vehicle", ml_svc))
@@ -346,10 +345,10 @@ def test_phase4_api_endpoints_and_curve_navigation_alert(monkeypatch):
         loc = client.post(
             f"/api/v1/navigation/journeys/{jid}/location",
             headers=hdr,
-            json={"lat": 12.7900, "lon": 80.2400, "speed_kmh": 50.0},
+            json={"lat": 12.7900, "lon": 80.2400, "speed_kmh": 50.0, "heading_deg": 55.0},
         )
         assert loc.status_code == 200
         assert loc.json()["alerts_count"] >= 1
-        assert "Sharp curve ahead" in loc.json()["alerts"][0]["spoken_text"]
+        assert "Sharp curve" in loc.json()["alerts"][0]["spoken_text"]
 
     get_settings.cache_clear()

@@ -1,4 +1,4 @@
-"""Authentication and user profile endpoints."""
+"""Authentication and user profile endpoints with atomic registration + compensating rollback."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 from backend.app.config import get_settings
 from backend.app.db.mongo import get_database
+from backend.app.db.transactions import run_atomic_workflow
 from backend.app.security import create_access_token, get_current_user, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -73,9 +74,6 @@ async def register(req: RegisterRequest, db: Any = Depends(get_database)) -> Aut
         "created_at": now,
         "updated_at": now,
     }
-    await db["users"].insert_one(user_doc)
-
-    # Create initial default vehicle profile for seamless onboarding
     default_vehicle_id = str(uuid.uuid4())
     vehicle_doc = {
         "vehicle_id": default_vehicle_id,
@@ -88,7 +86,28 @@ async def register(req: RegisterRequest, db: Any = Depends(get_database)) -> Aut
         "is_active": True,
         "created_at": now,
     }
-    await db["vehicles"].insert_one(vehicle_doc)
+
+    async def _insert_user(session: Any):
+        kwargs = {"session": session} if session is not None else {}
+        await db["users"].insert_one(user_doc, **kwargs)
+
+    async def _rollback_user():
+        await db["users"].delete_one({"user_id": user_id})
+
+    async def _insert_vehicle(session: Any):
+        kwargs = {"session": session} if session is not None else {}
+        await db["vehicles"].insert_one(vehicle_doc, **kwargs)
+
+    async def _rollback_vehicle():
+        await db["vehicles"].delete_one({"vehicle_id": default_vehicle_id})
+
+    await run_atomic_workflow(
+        db,
+        [
+            (_insert_user, _rollback_user),
+            (_insert_vehicle, _rollback_vehicle),
+        ],
+    )
 
     token = create_access_token(user_id=user_id, email=email_norm, role=role)
     safe_user = {k: v for k, v in user_doc.items() if k not in {"_id", "password_hash"}}

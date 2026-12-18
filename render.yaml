@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: saferoute-ai-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: ML_SAFETY_SCORING_ENABLED
+        value: "false"
+      - key: ALLOWED_ORIGINS
+        value: https://saferoute-ai-cum.pages.dev
+      - key: ALLOWED_ORIGIN_REGEX
+        value: ^https://([a-z0-9-]+\.)?saferoute-ai-cum\.pages\.dev$
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: saferoute_ai
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: ADMIN_BOOTSTRAP_SECRET
+        sync: false
+      - key: ORS_API_KEY
+        sync: false

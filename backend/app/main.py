@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import time
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -13,21 +12,21 @@ from fastapi.responses import JSONResponse
 
 from backend.app.config import get_settings
 from backend.app.db.indexes import ensure_indexes
-from backend.app.db.mongo import close_db, connect_db
+from backend.app.db.mongo import close_db, connect_db, get_database
 from backend.app.db.sync_models import sync_ml_models_to_db
+from backend.app.middleware import SecurityAndObservabilityMiddleware
+from backend.app.observability import configure_structured_logging, metrics_registry, request_id_ctx
 from backend.app.routers import admin, auth, maps, navigation, reports, roads, vehicles, weather
 from ml.src.api import get_ml_service
 from ml.src.api import router as ml_router
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-)
+configure_structured_logging()
 logger = logging.getLogger("saferoute.backend")
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    get_settings().validate_production_security()
     logger.info("Initializing SafeRoute AI backend services...")
     db = await connect_db()
     await ensure_indexes(db)
@@ -50,28 +49,24 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.add_middleware(SecurityAndObservabilityMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX or None,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
     )
 
-    @app.middleware("http")
-    async def request_timing_middleware(request: Request, call_next):
-        start = time.perf_counter()
-        response = await call_next(request)
-        elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
-        logger.info("%s %s -> %s (%.2f ms)", request.method, request.url.path, response.status_code, elapsed_ms)
-        return response
-
     @app.exception_handler(Exception)
-    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled error during %s %s", request.method, request.url.path)
+    async def unhandled_exception_handler(request: Request, _exc: Exception) -> JSONResponse:
+        req_id = request_id_ctx.get("unknown")
+        logger.exception("Unhandled error during %s %s request_id=%s", request.method, request.url.path, req_id)
         return JSONResponse(
             status_code=500,
-            content={"detail": "Internal server error", "error_type": type(exc).__name__},
+            content={"detail": "Internal server error", "request_id": req_id},
+            headers={"X-Request-ID": req_id},
         )
 
     @app.get("/health", tags=["Health"])
@@ -83,9 +78,36 @@ def create_app() -> FastAPI:
             "version": settings.APP_VERSION,
             "ml_primary_model": ml_svc.nhai_metadata["version"],
             "ml_auxiliary_model": ml_svc.stats19_metadata["version"] if ml_svc.stats19_metadata else None,
+            "ml_safety_scoring_enabled": settings.ML_SAFETY_SCORING_ENABLED,
         }
 
-    # Shared API v1 routes
+    @app.get("/ready", tags=["Health"])
+    async def readiness_check(request: Request):
+        db_dep = app.dependency_overrides.get(get_database, get_database)
+        try:
+            db = db_dep()
+            await db["road_segments"].count_documents({}, limit=1)
+            db_ok = True
+        except Exception:
+            logger.exception("Database readiness check failed")
+            db_ok = False
+        snap = metrics_registry.snapshot()
+        status_code = 200 if db_ok else 503
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "status": "ready" if db_ok else "degraded",
+                "database_connected": db_ok,
+                "third_party_providers": {
+                    "routing": "openrouteservice_or_osrm",
+                    "weather": "open_meteo",
+                    "geocoding": "photon_and_nominatim",
+                    "provider_failures_since_boot": snap["provider_failures"],
+                },
+                "metrics": snap,
+            },
+        )
+
     api_prefix = "/api/v1"
     app.include_router(auth.router, prefix=api_prefix)
     app.include_router(vehicles.router, prefix=api_prefix)

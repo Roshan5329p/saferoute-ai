@@ -142,7 +142,7 @@ def download_datasets(force: bool = False) -> Dict[str, object]:
                 **stats,
             }
 
-    manifest = {
+    manifest: Dict[str, object] = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "datasets": manifest_datasets,
     }

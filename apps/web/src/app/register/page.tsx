@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Compass, UserPlus } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { VehicleCategory, webApi } from "@/lib/api";
+import { getErrorMessage } from "@/lib/types";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -30,8 +31,8 @@ export default function RegisterPage() {
       });
       await setSession(res.access_token, res.user);
       router.push("/dashboard");
-    } catch (err: any) {
-      setError(err.message || "Could not register account.");
+    } catch (err: unknown) {
+      setError(getErrorMessage(err, "Could not register account."));
     } finally {
       setLoading(false);
     }

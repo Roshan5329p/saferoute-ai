@@ -12,7 +12,7 @@ import { COLORS, RADII, RISK_META, RiskTier, SPACING } from "../theme/tokens";
 
 export function RiskBadge({ tier, compact = false }: { tier: string; compact?: boolean }) {
   const norm: RiskTier =
-    tier === "LOW" || tier === "MEDIUM" || tier === "HIGH" ? tier : "UNKNOWN";
+    tier === "LOW" || tier === "MEDIUM" || tier === "HIGH" || tier === "PROHIBITED" ? tier : "UNKNOWN";
   const meta = RISK_META[norm];
   return (
     <View style={[styles.badge, { backgroundColor: meta.bg, borderColor: meta.color }, compact && styles.badgeCompact]}>

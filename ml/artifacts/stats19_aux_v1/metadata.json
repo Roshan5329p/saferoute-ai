@@ -46,6 +46,62 @@
     "is_night",
     "is_weekend"
   ],
+  "known_categories": {
+    "vehicle_category": [
+      "car",
+      "heavy_vehicle",
+      "two_wheeler"
+    ],
+    "area_type": [
+      "rural",
+      "urban"
+    ],
+    "road_type": [
+      "dual_carriageway",
+      "one_way_street",
+      "roundabout",
+      "single_carriageway",
+      "slip_road",
+      "unknown"
+    ],
+    "first_road_class": [
+      "a_m",
+      "a_road",
+      "b_road",
+      "c_road",
+      "motorway",
+      "unclassified"
+    ],
+    "light_condition": [
+      "dark_lit",
+      "dark_no_lighting",
+      "dark_unknown",
+      "dark_unlit",
+      "daylight"
+    ],
+    "weather_condition": [
+      "fine",
+      "fine_wind",
+      "fog_mist",
+      "other",
+      "rain",
+      "rain_wind",
+      "snow",
+      "snow_wind"
+    ],
+    "road_surface": [
+      "dry",
+      "flood",
+      "frost_ice",
+      "snow",
+      "wet"
+    ]
+  },
+  "calibration_status": "uncalibrated",
+  "safety_fitness": {
+    "fit_for_autonomous_safety_gating": false,
+    "recommended_use": "cross_domain_research_benchmark_only"
+  },
   "transformed_feature_names": [
     "cat__vehicle_category_car",
     "cat__vehicle_category_heavy_vehicle",
@@ -89,5 +145,5 @@
     "num__is_night",
     "num__is_weekend"
   ],
-  "trained_at_utc": "2026-12-18T07:12:53.952923+00:00"
+  "trained_at_utc": "2026-12-18T08:40:19.859618+00:00"
 }

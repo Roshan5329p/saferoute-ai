@@ -224,8 +224,11 @@ def test_segment_profiles_and_unknown_data_handling(test_client):
 
     prof_sparse_hgv = client.get("/api/v1/roads/segments/SEG-RURAL-SPARSE-99/profile?vehicle_category=heavy_vehicle")
     assert prof_sparse_hgv.status_code == 200
+    assert prof_sparse_hgv.json()["compatibility_status"] == "PROHIBITED"
+    assert prof_sparse_hgv.json()["is_vehicle_prohibited"] is True
     assert prof_sparse_hgv.json()["contextual_assessment"]["hgv_prohibited"] is True
-    assert prof_sparse_hgv.json()["final_risk_tier"] == "HIGH"
+    # P0.2: Prohibited constraint stays independent from heuristic risk tier on sparse unknown attributes
+    assert prof_sparse_hgv.json()["final_risk_tier"] == "UNKNOWN"
 
 
 def test_hazard_reporting_duplicate_detection_and_admin_review(test_client):
@@ -292,7 +295,7 @@ def test_hazard_reporting_duplicate_detection_and_admin_review(test_client):
     logs_res = client.get("/api/v1/admin/audit-logs", headers=a_hdr)
     assert logs_res.status_code == 200
     assert logs_res.json()["count"] >= 2
-    assert any(l["action"] == "ADMIN_REPORT_VERIFY" for l in logs_res.json()["logs"])
+    assert any(log["action"] == "ADMIN_REPORT_VERIFY" for log in logs_res.json()["logs"])
 
 
 def test_navigation_alerts_cooldown_and_privacy(test_client):

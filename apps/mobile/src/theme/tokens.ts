@@ -28,15 +28,22 @@ export const COLORS = {
   riskMediumBg: "#FEF3C7",
   riskHigh: "#DC2626",
   riskHighBg: "#FEE2E2",
+  riskProhibited: "#991B1B",
+  riskProhibitedBg: "#FEE2E2",
   riskUnknown: "#64748B",
   riskUnknownBg: "#E2E8F0",
 } as const;
 
-export type RiskTier = "LOW" | "MEDIUM" | "HIGH" | "UNKNOWN";
+export type RiskTier = "LOW" | "MEDIUM" | "HIGH" | "PROHIBITED" | "UNKNOWN";
 
 export const RISK_META: Record<
   RiskTier,
-  { label: string; color: string; bg: string; icon: "shield-checkmark" | "warning" | "alert-circle" | "help-circle" }
+  {
+    label: string;
+    color: string;
+    bg: string;
+    icon: "shield-checkmark" | "warning" | "alert-circle" | "ban" | "help-circle";
+  }
 > = {
   LOW: {
     label: "LOW RISK",
@@ -55,6 +62,12 @@ export const RISK_META: Record<
     color: COLORS.riskHigh,
     bg: COLORS.riskHighBg,
     icon: "alert-circle",
+  },
+  PROHIBITED: {
+    label: "PROHIBITED",
+    color: COLORS.riskProhibited,
+    bg: COLORS.riskProhibitedBg,
+    icon: "ban",
   },
   UNKNOWN: {
     label: "UNKNOWN DATA",

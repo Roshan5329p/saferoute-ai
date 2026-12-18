@@ -4,7 +4,8 @@ import * as Speech from "expo-speech";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
 import { api } from "../api/client";
-import { getSetting, setSetting } from "../storage/offlineCache";
+import { getSetting, recordDiagnosticEvent, setSetting } from "../storage/offlineCache";
+import { computeAdaptiveTrackingProfile } from "./navigationState";
 
 export const SAFEROUTE_BG_LOCATION_TASK = "SAFEROUTE_BG_LOCATION_TASK";
 
@@ -18,7 +19,7 @@ Notifications.setNotificationHandler({
   }),
 });
 
-let _lastSpokenMap: Record<string, number> = {};
+const _lastSpokenMap: Record<string, number> = {};
 
 export function speakSafetyAlert(refId: string, spokenText: string, voiceEnabled: boolean): boolean {
   const now = Date.now();
@@ -44,8 +45,12 @@ export async function sendHazardNotification(title: string, body: string): Promi
       content: { title, body, sound: true },
       trigger: null,
     });
-  } catch {
-    // Ignore on platforms where notifications are not granted
+  } catch (err) {
+    await recordDiagnosticEvent(
+      "notifications",
+      "NOTIFICATION_DISPATCH_FAILED",
+      err instanceof Error ? err.message : "Failed to dispatch notification"
+    );
   }
 }
 
@@ -60,7 +65,12 @@ export async function requestAllNavigationPermissions(): Promise<{
     try {
       const bg = await Location.requestBackgroundPermissionsAsync();
       bgGranted = bg.status === "granted";
-    } catch {
+    } catch (err) {
+      await recordDiagnosticEvent(
+        "permissions",
+        "BG_PERMISSION_REQUEST_FAILED",
+        err instanceof Error ? err.message : "Background permission check threw"
+      );
       bgGranted = false;
     }
   }
@@ -74,7 +84,12 @@ export async function requestAllNavigationPermissions(): Promise<{
     }
     const perm = await Notifications.requestPermissionsAsync();
     notifGranted = perm.status === "granted";
-  } catch {
+  } catch (err) {
+    await recordDiagnosticEvent(
+      "permissions",
+      "NOTIF_PERMISSION_REQUEST_FAILED",
+      err instanceof Error ? err.message : "Notification permission failed"
+    );
     notifGranted = false;
   }
 
@@ -100,27 +115,53 @@ export async function getPermissionsStatus(): Promise<{
   };
 }
 
-export async function startBackgroundLocationTracking(journeyId: string): Promise<boolean> {
+export async function startBackgroundLocationTracking(
+  journeyId: string,
+  options: { speedKmh?: number; isLowBattery?: boolean; hasActiveRoute?: boolean } = {}
+): Promise<boolean> {
   await setSetting("active_bg_journey_id", journeyId);
-  const bg = await Location.getBackgroundPermissionsAsync();
-  if (bg.status !== "granted") {
+  try {
+    const bg = await Location.getBackgroundPermissionsAsync();
+    if (bg.status !== "granted") {
+      await recordDiagnosticEvent("location_task", "BG_PERMISSION_DENIED", "Background location not granted");
+      return false;
+    }
+    const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(SAFEROUTE_BG_LOCATION_TASK);
+    if (alreadyStarted) {
+      return true;
+    }
+    const profile = computeAdaptiveTrackingProfile({
+      speedKmh: options.speedKmh ?? 40,
+      isBackground: true,
+      isLowBattery: options.isLowBattery ?? false,
+      hasActiveRoute: options.hasActiveRoute ?? true,
+    });
+    const accuracy =
+      profile.accuracyMode === "high"
+        ? Location.Accuracy.High
+        : profile.accuracyMode === "low_power"
+          ? Location.Accuracy.Low
+          : Location.Accuracy.Balanced;
+
+    await Location.startLocationUpdatesAsync(SAFEROUTE_BG_LOCATION_TASK, {
+      accuracy,
+      timeInterval: profile.timeIntervalMs,
+      distanceInterval: profile.distanceIntervalM,
+      foregroundService: {
+        notificationTitle: "SafeRoute AI Active Navigation",
+        notificationBody: "Monitoring upcoming curves and road hazards.",
+        notificationColor: "#102F36",
+      },
+    });
+    return true;
+  } catch (err) {
+    await recordDiagnosticEvent(
+      "location_task",
+      "BG_START_FAILED",
+      err instanceof Error ? err.message : "Failed to start background location service"
+    );
     return false;
   }
-  const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(SAFEROUTE_BG_LOCATION_TASK);
-  if (alreadyStarted) {
-    return true;
-  }
-  await Location.startLocationUpdatesAsync(SAFEROUTE_BG_LOCATION_TASK, {
-    accuracy: Location.Accuracy.High,
-    timeInterval: 5000,
-    distanceInterval: 30,
-    foregroundService: {
-      notificationTitle: "SafeRoute AI Active Navigation",
-      notificationBody: "Monitoring upcoming curves and road hazards.",
-      notificationColor: "#102F36",
-    },
-  });
-  return true;
 }
 
 export async function stopBackgroundLocationTracking(): Promise<void> {
@@ -130,15 +171,22 @@ export async function stopBackgroundLocationTracking(): Promise<void> {
     if (started) {
       await Location.stopLocationUpdatesAsync(SAFEROUTE_BG_LOCATION_TASK);
     }
-  } catch {
-    // Ignore when task is not registered
+  } catch (err) {
+    await recordDiagnosticEvent(
+      "location_task",
+      "BG_STOP_FAILED",
+      err instanceof Error ? err.message : "Could not stop background task"
+    );
   }
 }
 
-// Register background task handler cleanly at module scope
 if (!TaskManager.isTaskDefined(SAFEROUTE_BG_LOCATION_TASK)) {
   TaskManager.defineTask(SAFEROUTE_BG_LOCATION_TASK, async ({ data, error }) => {
-    if (error || !data) return;
+    if (error) {
+      await recordDiagnosticEvent("bg_task", "TASK_MANAGER_ERROR", error.message || "TaskManager callback error");
+      return;
+    }
+    if (!data) return;
     const { locations } = data as { locations?: Location.LocationObject[] };
     const latest = locations && locations[locations.length - 1];
     if (!latest) return;
@@ -148,12 +196,15 @@ if (!TaskManager.isTaskDefined(SAFEROUTE_BG_LOCATION_TASK)) {
 
     try {
       const speedKmh = Math.max(0, (latest.coords.speed ?? 0) * 3.6);
+      const headingAcc = (latest.coords as unknown as { headingAccuracy?: number | null }).headingAccuracy ?? null;
       const res = await api.updateJourneyLocation(journeyId, {
         lat: latest.coords.latitude,
         lon: latest.coords.longitude,
         speed_kmh: speedKmh,
         heading_deg: latest.coords.heading ?? null,
+        heading_accuracy_deg: headingAcc,
       });
+      await setSetting("last_bg_sync_error", "");
       const voiceSetting = await getSetting("voice_enabled");
       const voiceOn = voiceSetting !== "false";
       for (const alert of res.alerts || []) {
@@ -161,8 +212,10 @@ if (!TaskManager.isTaskDefined(SAFEROUTE_BG_LOCATION_TASK)) {
           await sendHazardNotification("SafeRoute AI Hazard Alert", alert.spoken_text);
         }
       }
-    } catch {
-      // Network might be temporarily offline in rural area; foreground screen shows offline state
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Network/telemetry failure in background task";
+      await setSetting("last_bg_sync_error", msg);
+      await recordDiagnosticEvent("bg_task", "BG_TELEMETRY_FAILED", msg);
     }
   });
 }

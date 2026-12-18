@@ -73,13 +73,43 @@ def test_deterministic_prediction_and_shap_grounding():
     assert r1.class_probabilities == r2.class_probabilities
     assert r1.ml_risk_tier == r2.ml_risk_tier
     assert abs(sum(r1.class_probabilities.values()) - 1.0) < 0.01
+    assert 0.0 < r1.max_class_probability <= 1.0
+    assert r1.feature_completeness == 1.0
+    assert r1.calibration_status == "uncalibrated"
+    assert r1.is_experimental_advisory is True
     assert len(r1.top_explanations) > 0
     assert all(exp.human_readable for exp in r1.top_explanations)
 
     # Ensure auxiliary STATS19 prediction is explicitly flagged as cross-domain
     assert r1.auxiliary_speed_severity is not None
     assert r1.auxiliary_speed_severity.is_auxiliary_cross_domain is True
+    assert "cross_domain_uk_stats19_transfer" in r1.ood_flags
     assert "Great Britain" in r1.auxiliary_speed_severity.disclaimer or "STATS19" in r1.auxiliary_speed_severity.disclaimer
+
+
+def test_reproducibility_calibration_baselines_and_ood():
+    metrics = json.loads((ML_ROOT / "artifacts" / "nhai_v1" / "metrics.json").read_text(encoding="utf-8"))
+    meta = json.loads((ML_ROOT / "artifacts" / "nhai_v1" / "metadata.json").read_text(encoding="utf-8"))
+    assert "dummy_most_frequent" in metrics["baselines"]
+    assert "dummy_stratified" in metrics["baselines"]
+    assert "top_label_ece" in metrics["winner_test_metrics"]
+    assert "brier_score_multiclass" in metrics["winner_test_metrics"]
+    assert "fatal_false_negatives" in metrics["winner_test_metrics"]
+    assert "winner_spatial_holdout_metrics" in metrics
+    assert meta["safety_fitness"]["fit_for_autonomous_safety_gating"] is False
+
+    svc = MLInferenceService()
+    ood_req = SegmentMLRequest(
+        segment_id="OOD-CHECK",
+        vehicle_category="car",
+        area_type="rural",
+        road_feature="two_lane",
+        road_geometry="sharp_curve",
+        weather="monsoon_typhoon_custom",
+    )
+    ood_resp = svc.predict(ood_req)
+    assert ood_resp.status == "OK"
+    assert any("ood_unseen_weather" in flag for flag in ood_resp.ood_flags)
 
 
 def test_insufficient_data_never_defaults_to_low():
@@ -96,7 +126,8 @@ def test_insufficient_data_never_defaults_to_low():
     assert resp.status == "INSUFFICIENT_DATA"
     assert resp.ml_risk_tier == "UNKNOWN"
     assert resp.class_probabilities is None
-    assert resp.confidence_score == 0.0
+    assert resp.max_class_probability == 0.0
+    assert resp.feature_completeness == 0.0
     assert len(resp.insufficient_reasons) >= 1
 
 

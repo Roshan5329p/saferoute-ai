@@ -2,13 +2,20 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertCircle, MapPin, Navigation, Search, ShieldCheck } from "lucide-react";
+import { AlertCircle, Crosshair, MapPin, Navigation, Search, ShieldCheck } from "lucide-react";
 import { DesktopShell } from "@/components/DesktopShell";
 import { RiskBadge } from "@/components/RiskBadge";
 import { SegmentProfileDrawer } from "@/components/SegmentProfileDrawer";
 import { WebRiskMap } from "@/components/WebRiskMap";
 import { useAuth } from "@/context/AuthContext";
 import { webApi } from "@/lib/api";
+import {
+  getErrorMessage,
+  type HazardSummary,
+  type PlaceResult,
+  type RoadSegmentsGeoJson,
+  type RouteAnalysisResponse,
+} from "@/lib/types";
 
 const CORRIDOR_PRESETS = [
   {
@@ -31,22 +38,25 @@ const CORRIDOR_PRESETS = [
 export default function DashboardPage() {
   const { vehicleCategory, hgvSpecs, setHgvSpecs } = useAuth();
 
+  const [demoMode, setDemoMode] = useState(true);
   const [originQuery, setOriginQuery] = useState("IIT Madras, Chennai");
   const [destQuery, setDestQuery] = useState("Kelambakkam");
-  const [originCoord, setOriginCoord] = useState({ lat: 12.9915, lon: 80.2337 });
-  const [destCoord, setDestCoord] = useState({ lat: 12.805, lon: 80.223 });
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [originCoord, setOriginCoord] = useState<{ lat: number; lon: number }>({ lat: 12.9915, lon: 80.2337 });
+  const [destCoord, setDestCoord] = useState<{ lat: number; lon: number }>({ lat: 12.805, lon: 80.223 });
+  const [searchResults, setSearchResults] = useState<PlaceResult[]>([]);
   const [activeSearchField, setActiveSearchField] = useState<"origin" | "dest" | null>(null);
 
-  const [segmentsGeoJson, setSegmentsGeoJson] = useState<any | null>(null);
-  const [hazards, setHazards] = useState<any[]>([]);
-  const [analysis, setAnalysis] = useState<any | null>(null);
+  const [segmentsGeoJson, setSegmentsGeoJson] = useState<RoadSegmentsGeoJson | null>(null);
+  const [hazards, setHazards] = useState<HazardSummary[]>([]);
+  const [analysis, setAnalysis] = useState<RouteAnalysisResponse | null>(null);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [mapLoadError, setMapLoadError] = useState<string | null>(null);
 
   const loadMapData = useCallback(async (lat: number, lon: number) => {
+    setMapLoadError(null);
     try {
       const [segs, hzs] = await Promise.all([
         webApi.getRoadSegments(lat, lon, 4000),
@@ -54,14 +64,53 @@ export default function DashboardPage() {
       ]);
       setSegmentsGeoJson(segs);
       setHazards(hzs.hazards || []);
-    } catch {
-      // Backend may be offline in static preview; map tiles still render
+    } catch (err: unknown) {
+      setMapLoadError(getErrorMessage(err, "Could not load road segments or hazards from backend."));
     }
   }, []);
 
   useEffect(() => {
-    loadMapData(originCoord.lat, originCoord.lon);
-  }, [loadMapData, originCoord.lat, originCoord.lon]);
+    let active = true;
+    const initLoad = async () => {
+      try {
+        const [segs, hzs] = await Promise.all([
+          webApi.getRoadSegments(originCoord.lat, originCoord.lon, 4000),
+          webApi.getNearbyHazards(originCoord.lat, originCoord.lon, 6000),
+        ]);
+        if (active) {
+          setSegmentsGeoJson(segs);
+          setHazards(hzs.hazards || []);
+          setMapLoadError(null);
+        }
+      } catch (err: unknown) {
+        if (active) {
+          setMapLoadError(getErrorMessage(err, "Backend road overlay unavailable."));
+        }
+      }
+    };
+    void initLoad();
+    return () => {
+      active = false;
+    };
+  }, [originCoord.lat, originCoord.lon]);
+
+  const useBrowserOrigin = () => {
+    if (!navigator.geolocation) {
+      setErrorMsg("Browser geolocation is unavailable. Enter origin place manually or select a corridor preset.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setDemoMode(false);
+        setOriginQuery("Current GPS Location");
+        setOriginCoord({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        setErrorMsg(null);
+      },
+      (geoErr) => {
+        setErrorMsg(`Location access denied (${geoErr.message}). Search an origin place or use a Tamil Nadu demo preset.`);
+      }
+    );
+  };
 
   const runPlaceSearch = async (q: string, field: "origin" | "dest") => {
     setActiveSearchField(field);
@@ -72,8 +121,9 @@ export default function DashboardPage() {
     try {
       const res = await webApi.searchPlaces(q, originCoord.lat, originCoord.lon);
       setSearchResults(res.results || []);
-    } catch {
+    } catch (err: unknown) {
       setSearchResults([]);
+      setErrorMsg(getErrorMessage(err, "Place search unavailable."));
     }
   };
 
@@ -93,16 +143,17 @@ export default function DashboardPage() {
       });
       setAnalysis(res);
       setSelectedRouteId(res.recommended_route_id || res.routes?.[0]?.route_id || null);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Route safety analysis failed. Ensure FastAPI backend is running.");
+      void loadMapData(originCoord.lat, originCoord.lon);
+    } catch (err: unknown) {
+      setErrorMsg(getErrorMessage(err, "Route safety analysis failed. Ensure FastAPI backend is running."));
     } finally {
       setAnalyzing(false);
     }
   };
 
   const chartData = useMemo(() => {
-    return (analysis?.routes || []).map((r: any) => {
-      const exp = r.exposure_breakdown_m || {};
+    return (analysis?.routes || []).map((r) => {
+      const exp = r.exposure_breakdown_m || { low_risk_m: 0, medium_risk_m: 0, high_risk_m: 0, unknown_m: 0 };
       return {
         name: `Route ${r.alternative_index + 1}`,
         Low: Number(((exp.low_risk_m || 0) / 1000).toFixed(2)),
@@ -116,15 +167,28 @@ export default function DashboardPage() {
   return (
     <DesktopShell
       title="Desktop Route Planner & Risk Map"
-      subtitle="Analyze road-segment severity, weather context, and vehicle-specific route alternatives"
+      subtitle="Decision-support assessment of compliant routes using road geometry, weather, and verified hazards"
     >
       <div className="flex h-[calc(100vh-65px)] overflow-hidden">
         {/* Left Route Planning & Analytics Drawer */}
-        <section className="flex w-[360px] xl:w-[400px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-[#235763] bg-[#0B2227] p-5">
+        <section className="flex w-[360px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-[#235763] bg-[#0B2227] p-5 xl:w-[400px]">
+          {demoMode ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#73784A] bg-[#17424C] px-3 py-2 text-[11px] font-bold text-[#E6FF58]">
+              <span>Demo Corridor Active (IITM Chennai)</span>
+              <button
+                type="button"
+                onClick={useBrowserOrigin}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#E6FF58] px-2 py-1 text-[10px] font-extrabold text-[#102F36]"
+              >
+                <Crosshair className="h-3 w-3" /> Use My GPS
+              </button>
+            </div>
+          ) : null}
+
           {/* Quick Corridor Presets */}
           <div>
             <p className="mb-1.5 text-[11px] font-bold tracking-wider text-[#9EC0C4] uppercase">
-              Tamil Nadu Demo Corridors
+              Pre-Ingested Tamil Nadu Corridors
             </p>
             <div className="flex flex-wrap gap-1.5">
               {CORRIDOR_PRESETS.map((p) => (
@@ -132,6 +196,7 @@ export default function DashboardPage() {
                   key={p.label}
                   type="button"
                   onClick={() => {
+                    setDemoMode(true);
                     setOriginQuery(p.orig.name);
                     setOriginCoord({ lat: p.orig.lat, lon: p.orig.lon });
                     setDestQuery(p.dest.name);
@@ -148,14 +213,23 @@ export default function DashboardPage() {
           {/* Origin & Destination Inputs */}
           <div className="space-y-2.5 rounded-2xl border border-[#235763] bg-[#102F36] p-4">
             <div className="space-y-1">
-              <label className="text-[11px] font-bold text-[#9EC0C4] uppercase">Origin</label>
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold text-[#9EC0C4] uppercase">Origin</label>
+                <button
+                  type="button"
+                  onClick={useBrowserOrigin}
+                  className="text-[10px] font-bold text-[#E6FF58] hover:underline"
+                >
+                  Use Browser Location
+                </button>
+              </div>
               <div className="flex items-center gap-2 rounded-xl border border-[#235763] bg-[#0B2227] px-3 py-2">
                 <MapPin className="h-4 w-4 text-[#D8EFF0]" />
                 <input
                   value={originQuery}
                   onChange={(e) => {
                     setOriginQuery(e.target.value);
-                    runPlaceSearch(e.target.value, "origin");
+                    void runPlaceSearch(e.target.value, "origin");
                   }}
                   className="w-full bg-transparent text-sm text-[#F4F3E9] focus:outline-none"
                 />
@@ -170,7 +244,7 @@ export default function DashboardPage() {
                   value={destQuery}
                   onChange={(e) => {
                     setDestQuery(e.target.value);
-                    runPlaceSearch(e.target.value, "dest");
+                    void runPlaceSearch(e.target.value, "dest");
                   }}
                   className="w-full bg-transparent text-sm text-[#F4F3E9] focus:outline-none"
                 />
@@ -178,13 +252,14 @@ export default function DashboardPage() {
             </div>
 
             {searchResults.length > 0 && activeSearchField ? (
-              <div className="max-h-40 overflow-y-auto rounded-xl border border-[#235763] bg-[#0B2227] divide-y divide-[#235763]">
+              <div className="max-h-40 divide-y divide-[#235763] overflow-y-auto rounded-xl border border-[#235763] bg-[#0B2227]">
                 {searchResults.map((item, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => {
                       if (activeSearchField === "origin") {
+                        setDemoMode(false);
                         setOriginQuery(item.name);
                         setOriginCoord({ lat: item.lat, lon: item.lon });
                       } else {
@@ -245,9 +320,16 @@ export default function DashboardPage() {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#E6FF58] py-3 text-sm font-extrabold text-[#102F36] hover:bg-[#CBE43B] disabled:opacity-50"
             >
               <Navigation className="h-4 w-4" />
-              {analyzing ? "Analyzing Risk & Alternatives..." : "Analyze Safer Routes"}
+              {analyzing ? "Evaluating Constraints & Risk..." : "Compare Route Alternatives"}
             </button>
           </div>
+
+          {mapLoadError ? (
+            <div className="flex items-start gap-2 rounded-xl border border-[#D97706]/40 bg-[#D97706]/15 p-3 text-xs text-[#FDE68A]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>Map overlay unavailable: {mapLoadError}</span>
+            </div>
+          ) : null}
 
           {errorMsg ? (
             <div className="flex items-start gap-2 rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/15 p-3 text-xs text-[#FCA5A5]">
@@ -257,9 +339,18 @@ export default function DashboardPage() {
           ) : null}
 
           {analysis?.tradeoff_explanation ? (
-            <div className="rounded-2xl bg-[#D8EFF0] p-3.5 text-xs text-[#102F36]">
+            <div
+              className={`rounded-2xl p-3.5 text-xs ${
+                analysis.route_status === "NO_COMPLIANT_ROUTE"
+                  ? "border border-[#DC2626] bg-[#FEE2E2] text-[#7F1D1D]"
+                  : "bg-[#D8EFF0] text-[#102F36]"
+              }`}
+            >
               <p className="flex items-center gap-1.5 font-extrabold uppercase">
-                <ShieldCheck className="h-4 w-4" /> Trade-Off Recommendation
+                <ShieldCheck className="h-4 w-4" />
+                {analysis.route_status === "NO_COMPLIANT_ROUTE"
+                  ? "No Compliant Route Found"
+                  : "Decision-Support Trade-Off"}
               </p>
               <p className="mt-1 leading-relaxed font-medium">{analysis.tradeoff_explanation}</p>
             </div>
@@ -267,9 +358,16 @@ export default function DashboardPage() {
 
           {/* Alternative Route Comparison Cards */}
           <div className="space-y-2.5">
-            {(analysis?.routes || []).map((rt: any) => {
+            {(analysis?.routes || []).map((rt) => {
               const selected = rt.route_id === selectedRouteId;
               const recommended = rt.route_id === analysis?.recommended_route_id;
+              const badgeTier =
+                rt.route_risk_label === "LOW" ||
+                rt.route_risk_label === "MEDIUM" ||
+                rt.route_risk_label === "HIGH" ||
+                rt.route_risk_label === "PROHIBITED"
+                  ? rt.route_risk_label
+                  : "UNKNOWN";
               return (
                 <button
                   key={rt.route_id}
@@ -283,29 +381,28 @@ export default function DashboardPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-[#E6FF58]">
-                      Route {rt.alternative_index + 1} {recommended ? "• RECOMMENDED" : ""}
+                      Route {rt.alternative_index + 1} {recommended ? "• LOWER RISK OPTION" : ""}
                     </span>
-                    <RiskBadge
-                      tier={
-                        rt.route_risk_label === "LOW" ||
-                        rt.route_risk_label === "MEDIUM" ||
-                        rt.route_risk_label === "HIGH"
-                          ? rt.route_risk_label
-                          : "HIGH"
-                      }
-                      size="sm"
-                    />
+                    <RiskBadge tier={badgeTier} size="sm" />
                   </div>
                   <p className="font-mono-tabular mt-1.5 text-sm font-bold text-[#F4F3E9]">
-                    {(rt.distance_m / 1000).toFixed(1)} km • {Math.round(rt.duration_s / 60)} min • Score{" "}
-                    {rt.composite_risk_score}/100
+                    {(rt.distance_m / 1000).toFixed(1)} km • {Math.round(rt.duration_s / 60)} min •{" "}
+                    {rt.composite_risk_score != null
+                      ? `Heuristic ${rt.composite_risk_score}/100`
+                      : "Insufficient Coverage"}
                   </p>
                   <p className="mt-1 text-[11px] text-[#9EC0C4]">
-                    High-Risk Segments: {rt.high_risk_segment_count} • Coverage: {rt.known_coverage_pct}%
+                    High-Risk Segments: {rt.high_risk_segment_count} • Corridor Coverage: {rt.known_coverage_pct}%
                   </p>
+                  {rt.outside_corridor_coverage ? (
+                    <p className="mt-1 text-[11px] font-semibold text-[#FDE68A]">
+                      Partially/fully outside pre-ingested Tamil Nadu corridors — verify local road signage.
+                    </p>
+                  ) : null}
                   {!rt.vehicle_compatible ? (
-                    <p className="mt-1 text-[11px] font-bold text-[#DC2626]">
-                      Prohibited / unsuitable for {vehicleCategory.replace("_", " ")}
+                    <p className="mt-1 text-[11px] font-bold text-[#FCA5A5]">
+                      Prohibited for {vehicleCategory.replace("_", " ")}:{" "}
+                      {(rt.prohibition_reasons || [])[0] || "Restricted segment encountered."}
                     </p>
                   ) : null}
                 </button>
@@ -324,9 +421,7 @@ export default function DashboardPage() {
                   <BarChart data={chartData}>
                     <XAxis dataKey="name" stroke="#9EC0C4" fontSize={11} />
                     <YAxis stroke="#9EC0C4" fontSize={11} />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: "#0B2227", borderColor: "#235763", fontSize: 12 }}
-                    />
+                    <Tooltip contentStyle={{ backgroundColor: "#0B2227", borderColor: "#235763", fontSize: 12 }} />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Bar dataKey="Low" stackId="a" fill="#16A34A" />
                     <Bar dataKey="Medium" stackId="a" fill="#D97706" />
@@ -339,7 +434,7 @@ export default function DashboardPage() {
           ) : null}
         </section>
 
-        {/* Center Interactive Map + Overlay Segment Inspector on smaller viewports */}
+        {/* Center Interactive Map + Overlay Segment Inspector */}
         <section className="relative min-w-0 flex-1">
           <WebRiskMap
             center={[originCoord.lon, originCoord.lat]}

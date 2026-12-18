@@ -212,7 +212,7 @@ def test_complete_10_step_e2e_workflow_and_consistency(e2e_client: TestClient):
     assert tw_body["count"] == 2
     rec_id = tw_body["recommended_route_id"]
     assert rec_id == tw_body["routes"][1]["route_id"]
-    assert "lower estimated risk" in tw_body["tradeoff_explanation"]
+    assert "lower estimated heuristic risk" in tw_body["tradeoff_explanation"]
 
     # 4. Risk-colored GeoJSON segments
     geo_res = e2e_client.get(f"/api/v1/maps/routes/{rec_id}/segments")
@@ -258,7 +258,7 @@ def test_complete_10_step_e2e_workflow_and_consistency(e2e_client: TestClient):
 
     logs = e2e_client.get("/api/v1/admin/audit-logs", headers=admin_hdr)
     assert logs.status_code == 200
-    assert any(l["action"] == "ADMIN_REPORT_VERIFY" and l["entity_id"] == rid for l in logs.json()["logs"])
+    assert any(log["action"] == "ADMIN_REPORT_VERIFY" and log["entity_id"] == rid for log in logs.json()["logs"])
 
     # 8, 9, 10. Start journey -> approach hazard alert + cooldown -> end journey + summary & privacy
     start = e2e_client.post(

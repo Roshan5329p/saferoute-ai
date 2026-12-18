@@ -4,19 +4,26 @@ import { api, getApiBaseUrl, setApiBaseUrl } from "../src/api/client";
 import { Card, PrimaryButton, SecondaryButton, SectionHeader } from "../src/components/ui";
 import { useApp } from "../src/context/AppContext";
 import { getPermissionsStatus, requestAllNavigationPermissions } from "../src/services/locationTask";
-import { clearOfflineCache, getCacheStats } from "../src/storage/offlineCache";
+import {
+  clearOfflineCache,
+  getCacheStats,
+  listDiagnosticEvents,
+} from "../src/storage/offlineCache";
 import { COLORS, RADII, SPACING } from "../src/theme/tokens";
 
 export default function SettingsScreen() {
-  const { voiceEnabled, setVoiceEnabled, syncQueuedReports } = useApp();
+  const { voiceEnabled, setVoiceEnabled, demoMode, setDemoMode, syncQueuedReports } = useApp();
   const [apiUrl, setApiUrl] = useState("");
   const [perms, setPerms] = useState({ foreground: "unknown", background: "unknown", notifications: "unknown" });
   const [cacheStats, setCacheStats] = useState({ routes: 0, segments: 0, hazards: 0, queuedReports: 0 });
+  const [diagCount, setDiagCount] = useState(0);
 
   const refreshState = useCallback(async () => {
     setApiUrl(await getApiBaseUrl());
     setPerms(await getPermissionsStatus());
     setCacheStats(await getCacheStats());
+    const evs = await listDiagnosticEvents(20);
+    setDiagCount(evs.length);
   }, []);
 
   useEffect(() => {
@@ -66,6 +73,20 @@ export default function SettingsScreen() {
         />
       </Card>
 
+      <SectionHeader title="Location & Demo Corridor Mode" />
+      <Card style={styles.rowBetween}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.itemTitle}>Tamil Nadu Demo Mode</Text>
+          <Text style={styles.itemSub}>Uses IIT Madras campus coordinates only when explicitly enabled</Text>
+        </View>
+        <Switch
+          value={demoMode}
+          onValueChange={setDemoMode}
+          trackColor={{ false: COLORS.deepTealBorder, true: COLORS.electricLime }}
+          thumbColor={COLORS.deepTeal}
+        />
+      </Card>
+
       <SectionHeader title="Device Permissions" subtitle="Required for live & background GPS navigation" />
       <Card style={{ gap: 8 }}>
         <Text style={styles.itemSub}>Foreground GPS: {perms.foreground}</Text>
@@ -85,15 +106,18 @@ export default function SettingsScreen() {
       <Card style={{ gap: 8 }}>
         <Text style={styles.itemSub}>
           Cached Routes: {cacheStats.routes} • Segments: {cacheStats.segments} • Hazards: {cacheStats.hazards} • Queued
-          Reports: {cacheStats.queuedReports}
+          Reports: {cacheStats.queuedReports} • Diagnostics Logged: {diagCount}
         </Text>
         <SecondaryButton
           title="Sync Queued Offline Reports"
           icon="sync"
           onPress={async () => {
-            const n = await syncQueuedReports();
+            const res = await syncQueuedReports();
             await refreshState();
-            Alert.alert("Sync Result", `Synced ${n} report(s).`);
+            Alert.alert(
+              "Sync Result",
+              `Synced ${res.syncedCount} report(s). Permanent conflicts: ${res.permanentFailureCount}. Network aborted: ${res.abortedByNetwork ? "Yes" : "No"}.`
+            );
           }}
         />
         <SecondaryButton

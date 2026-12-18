@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple, cast
 
 import joblib
 import numpy as np
@@ -84,7 +84,13 @@ class SegmentMLResponse(BaseModel):
     status: Literal["OK", "INSUFFICIENT_DATA"]
     ml_risk_tier: Literal["LOW", "MEDIUM", "HIGH", "UNKNOWN"]
     class_probabilities: Optional[Dict[str, float]] = None
-    confidence_score: float
+    max_class_probability: float
+    feature_completeness: float
+    calibration_status: Literal["uncalibrated", "calibrated"] = "uncalibrated"
+    test_ece: Optional[float] = None
+    test_brier_score: Optional[float] = None
+    ood_flags: List[str] = Field(default_factory=list)
+    is_experimental_advisory: bool = True
     insufficient_reasons: List[str] = Field(default_factory=list)
     top_explanations: List[ShapExplanation] = Field(default_factory=list)
     model_version: str
@@ -227,10 +233,27 @@ class MLInferenceService:
         now_utc = datetime.now(timezone.utc).isoformat()
         payload_dict = req.model_dump()
         known_count, missing_core = count_known_nhai_core_fields(payload_dict)
+        completeness = round(known_count / 4.0, 4)
+
+        winner_metrics = self.nhai_metrics.get("winner_test_metrics") or {}
+        test_ece = winner_metrics.get("top_label_ece")
+        test_brier = winner_metrics.get("brier_score_multiclass")
+        cal_status = self.nhai_metadata.get("calibration_status", "uncalibrated")
+
+        # Detect out-of-distribution inputs prior to feature fallback normalization
+        ood_flags: List[str] = []
+        known_cats = self.nhai_metadata.get("known_categories") or {}
+        for col in ("area_type", "road_feature", "road_geometry", "weather", "vehicle_category"):
+            raw_val = payload_dict.get(col)
+            if raw_val is not None:
+                norm_val = str(raw_val).strip().lower()
+                if norm_val and norm_val not in set(known_cats.get(col, [])):
+                    ood_flags.append(f"ood_unseen_{col}:{norm_val}")
 
         base_disclaimers = [
-            "Model predicts conditional crash severity given collision context, NOT absolute future accident probability.",
-            "Rule-based geometry, HGV restrictions, and community hazard reports are evaluated separately by the Road Intelligence Engine.",
+            "EXPERIMENTAL ADVISORY: Model estimates conditional crash severity given collision context, NOT future accident probability.",
+            "Tree probabilities are UNCALIBRATED empirical leaf frequencies; max_class_probability is NOT a calibrated confidence guarantee.",
+            "Rule-based geometry, legal/vehicle restrictions, and verified hazards are evaluated separately by the Road Intelligence Engine.",
         ]
 
         if known_count < 3:
@@ -239,7 +262,13 @@ class MLInferenceService:
                 status="INSUFFICIENT_DATA",
                 ml_risk_tier="UNKNOWN",
                 class_probabilities=None,
-                confidence_score=0.0,
+                max_class_probability=0.0,
+                feature_completeness=completeness,
+                calibration_status=cal_status,
+                test_ece=test_ece,
+                test_brier_score=test_brier,
+                ood_flags=ood_flags + ["insufficient_core_attributes"],
+                is_experimental_advisory=True,
                 insufficient_reasons=[
                     f"Only {known_count}/4 core roadway/environmental attributes provided (minimum 3 required).",
                     f"Missing or unknown attributes: {', '.join(missing_core)}.",
@@ -256,12 +285,13 @@ class MLInferenceService:
         df_nhai = pd.DataFrame([nhai_row], columns=NHAI_ALL_MODEL_FEATURES)
         probs = self.nhai_pipeline.predict_proba(df_nhai)[0]
         pred_idx = int(np.argmax(probs))
-        pred_tier = SEVERITY_LABELS[pred_idx]  # type: ignore[assignment]
+        pred_tier = cast(Literal["LOW", "MEDIUM", "HIGH", "UNKNOWN"], SEVERITY_LABELS[pred_idx])
         prob_dict = {SEVERITY_ORDER[i]: round(float(probs[i]), 4) for i in range(3)}
+        max_prob = round(float(max(probs)), 4)
 
-        # Confidence reflects both model probability margin and input completeness (known_count / 4)
-        completeness = known_count / 4.0
-        confidence = round(float(max(probs) * completeness), 4)
+        if any(nhai_row.get(k) in {"unknown", "other"} for k in ("area_type", "road_feature", "road_geometry")):
+            if "fallback_unknown_category_mapped" not in ood_flags:
+                ood_flags.append("fallback_unknown_category_mapped")
 
         explanations = _extract_row_shap(
             self.nhai_explainer,
@@ -276,6 +306,8 @@ class MLInferenceService:
         if self.stats19_pipeline is not None and self.stats19_metadata is not None:
             s19_row = build_stats19_feature_row(payload_dict)
             if s19_row is not None:
+                if "cross_domain_uk_stats19_transfer" not in ood_flags:
+                    ood_flags.append("cross_domain_uk_stats19_transfer")
                 df_s19 = pd.DataFrame([s19_row], columns=STATS19_ALL_MODEL_FEATURES)
                 s19_probs = self.stats19_pipeline.predict_proba(df_s19)[0]
                 s19_idx = int(np.argmax(s19_probs))
@@ -303,7 +335,13 @@ class MLInferenceService:
             status="OK",
             ml_risk_tier=pred_tier,
             class_probabilities=prob_dict,
-            confidence_score=confidence,
+            max_class_probability=max_prob,
+            feature_completeness=completeness,
+            calibration_status=cal_status,
+            test_ece=test_ece,
+            test_brier_score=test_brier,
+            ood_flags=ood_flags,
+            is_experimental_advisory=True,
             insufficient_reasons=[],
             top_explanations=explanations,
             model_version=self.nhai_metadata["version"],

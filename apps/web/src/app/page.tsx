@@ -181,8 +181,8 @@ export default function LandingPage() {
             </div>
             <h3 className="font-display text-xl font-bold">Heavy Vehicles</h3>
             <p className="mt-2 text-sm leading-relaxed text-[#D8EFF0]">
-              Enforces height, weight, and width limits, flags narrow bridges and tight turning radii, and blocks
-              prohibited routes automatically.
+              Enforces vehicle height, weight, width, and access restrictions during compliant route selection, flagging narrow
+              bridges and restricted corridors before departure.
             </p>
           </div>
         </div>
@@ -193,10 +193,10 @@ export default function LandingPage() {
         <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-6 md:grid-cols-3">
           <div className="rounded-2xl border border-[#235763] bg-[#102F36] p-6">
             <Cpu className="h-6 w-6 text-[#C99BFA]" />
-            <h3 className="font-display mt-3 text-lg font-bold">Responsible, Explainable ML</h3>
+            <h3 className="font-display mt-3 text-lg font-bold">Experimental Severity Advisory ML</h3>
             <p className="mt-2 text-sm text-[#D8EFF0]">
-              Trained on deduplicated NHAI highway records + cross-domain UK STATS19 speed-severity benchmarks,
-              with live SHAP explanations and honest insufficient-data gates.
+              Evaluated on deduplicated NHAI highway records + cross-domain UK STATS19 benchmarks with calibration, OOD
+              flags, SHAP explanations, and insufficient-data gates — advisory support alongside deterministic geometry rules.
             </p>
           </div>
 
@@ -213,8 +213,8 @@ export default function LandingPage() {
             <Smartphone className="h-6 w-6 text-[#D8EFF0]" />
             <h3 className="font-display mt-3 text-lg font-bold">Mobile, Web &amp; Authority Suite</h3>
             <p className="mt-2 text-sm text-[#D8EFF0]">
-              Android app with hands-free voice alerts &amp; SQLite offline cache, desktop planner, and RBAC
-              authority portal — all powered by one shared backend.
+              Android app with hands-free voice alerts &amp; SQLite offline cache (with explicit stale/offline states),
+              desktop planner, and RBAC authority portal powered by one shared backend.
             </p>
           </div>
         </div>

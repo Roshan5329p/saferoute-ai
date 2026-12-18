@@ -12,14 +12,15 @@ import {
   RiskBadge,
   SecondaryButton,
 } from "../src/components/ui";
-import { useApp } from "../src/context/AppContext";
-import { getLatestCachedRoute, saveCachedRoute } from "../src/storage/offlineCache";
+import { DEMO_CORRIDOR_CENTER, useApp } from "../src/context/AppContext";
+import { getLatestCachedRoute, recordDiagnosticEvent, saveCachedRoute } from "../src/storage/offlineCache";
 import { COLORS, RADII, SPACING } from "../src/theme/tokens";
 
 export default function RouteComparisonScreen() {
   const router = useRouter();
   const {
     currentLocation,
+    demoMode,
     vehicleCategory,
     activeVehicle,
     selectedDestination,
@@ -36,8 +37,12 @@ export default function RouteComparisonScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const runAnalysis = useCallback(async () => {
-    const dest = selectedDestination || { name: "Kelambakkam", lat: 12.805, lon: 80.223 };
-    const orig = currentLocation || { lat: 12.9915, lon: 80.2337 };
+    const dest = selectedDestination || (demoMode ? { name: "Kelambakkam", lat: 12.805, lon: 80.223 } : null);
+    const orig = currentLocation || (demoMode ? DEMO_CORRIDOR_CENTER : null);
+    if (!orig || !dest) {
+      setErrorMsg("GPS origin or destination missing. Grant location permission, select a destination, or enable Demo Mode in Settings.");
+      return;
+    }
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -57,18 +62,19 @@ export default function RouteComparisonScreen() {
       await saveCachedRoute(`latest_${vehicleCategory}`, res);
     } catch (err: any) {
       setIsOffline(true);
+      await recordDiagnosticEvent("route_comparison", "ANALYZE_OFFLINE", err.message || "Route analyze failed");
       const cached = await getLatestCachedRoute();
-      if (cached) {
+      if (cached && !cached.isStale) {
         setRouteAnalysis(cached.payload);
         setSelectedRouteId(cached.payload.recommended_route_id || cached.payload.routes?.[0]?.route_id || null);
         setCacheTimestamp(cached.updated_at_utc);
       } else {
-        setErrorMsg(err.message || "Could not analyze routes.");
+        setErrorMsg(cached?.isStale ? "Cached route is stale (>24h). Reconnect to analyze live routes." : err.message || "Could not analyze routes.");
       }
     } finally {
       setLoading(false);
     }
-  }, [activeVehicle, currentLocation, selectedDestination, setIsOffline, setRouteAnalysis, setSelectedRouteId, vehicleCategory]);
+  }, [activeVehicle, currentLocation, demoMode, selectedDestination, setIsOffline, setRouteAnalysis, setSelectedRouteId, vehicleCategory]);
 
   useEffect(() => {
     runAnalysis();

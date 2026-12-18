@@ -1,21 +1,30 @@
-"""Pluggable Routing Provider: OpenRouteService (Car + HGV) with zero-key OSRM fallback."""
+"""Pluggable Routing Provider: OpenRouteService (Car + HGV) with zero-key OSRM fallback, bounded retries & cache."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import asyncio
+import logging
+import time
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
 from backend.app.config import get_settings
+from backend.app.observability import metrics_registry
+
+logger = logging.getLogger("saferoute.routing")
 
 ORS_BASE_URL = "https://api.openrouteservice.org/v2/directions"
 OSRM_BASE_URL = "https://router.project-osrm.org/route/v1/driving"
 USER_AGENT = "SafeRouteAI-Router/1.0"
+_HTTP_SEMAPHORE = asyncio.Semaphore(6)
+_ROUTE_CACHE_TTL_S = 180.0
 
 
 class RoutingService:
-    def __init__(self, timeout_s: float = 15.0) -> None:
+    def __init__(self, timeout_s: float = 12.0) -> None:
         self.timeout_s = timeout_s
+        self._cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
 
     async def generate_routes(
         self,
@@ -29,10 +38,20 @@ class RoutingService:
         width_m: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         settings = get_settings()
+        cache_key = (
+            f"{origin_lat:.4f},{origin_lon:.4f}->{dest_lat:.4f},{dest_lon:.4f}"
+            f"|{vehicle_category}|{height_m}|{weight_tons}|{width_m}"
+        )
+        now_m = time.monotonic()
+        cached = self._cache.get(cache_key)
+        if cached and (now_m - cached[0]) < _ROUTE_CACHE_TTL_S:
+            return [dict(r) for r in cached[1]]
+
         ors_key = (settings.ORS_API_KEY or "").strip()
+        routes: Optional[List[Dict[str, Any]]] = None
         if ors_key:
             try:
-                return await self._fetch_ors(
+                routes = await self._fetch_ors(
                     ors_key=ors_key,
                     origin_lat=origin_lat,
                     origin_lon=origin_lon,
@@ -44,16 +63,22 @@ class RoutingService:
                     width_m=width_m,
                 )
             except Exception:
-                # Fall back transparently to OSRM if ORS fails or hits quota
-                pass
+                metrics_registry.record_provider_failure("openrouteservice")
+                logger.warning("OpenRouteService failed; falling back to OSRM")
 
-        return await self._fetch_osrm(
-            origin_lat=origin_lat,
-            origin_lon=origin_lon,
-            dest_lat=dest_lat,
-            dest_lon=dest_lon,
-            vehicle_category=vehicle_category,
-        )
+        if routes is None:
+            routes = await self._fetch_osrm(
+                origin_lat=origin_lat,
+                origin_lon=origin_lon,
+                dest_lat=dest_lat,
+                dest_lon=dest_lon,
+                vehicle_category=vehicle_category,
+            )
+
+        if len(self._cache) > 128:
+            self._cache.clear()
+        self._cache[cache_key] = (now_m, routes)
+        return [dict(r) for r in routes]
 
     async def _fetch_ors(
         self,
@@ -86,10 +111,11 @@ class RoutingService:
                 body["options"] = {"vehicle_type": "hgv", "profile_params": {"restrictions": restrictions}}
 
         headers = {"Authorization": ors_key, "Content-Type": "application/json", "User-Agent": USER_AGENT}
-        async with httpx.AsyncClient(headers=headers, timeout=self.timeout_s) as client:
-            resp = await client.post(url, json=body)
-            resp.raise_for_status()
-            data = resp.json()
+        async with _HTTP_SEMAPHORE:
+            async with httpx.AsyncClient(headers=headers, timeout=self.timeout_s) as client:
+                resp = await client.post(url, json=body)
+                resp.raise_for_status()
+                data = resp.json()
 
         routes_out: List[Dict[str, Any]] = []
         for idx, feat in enumerate(data.get("features", [])):
@@ -127,6 +153,7 @@ class RoutingService:
         dest_lon: float,
         vehicle_category: str,
     ) -> List[Dict[str, Any]]:
+        settings = get_settings()
         url = f"{OSRM_BASE_URL}/{origin_lon},{origin_lat};{dest_lon},{dest_lat}"
         params = {
             "alternatives": "true",
@@ -134,16 +161,30 @@ class RoutingService:
             "geometries": "geojson",
             "steps": "true",
         }
-        async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=self.timeout_s) as client:
-            resp = await client.get(url, params=params)
-            resp.raise_for_status()
-            data = resp.json()
+        max_attempts = max(1, settings.EXTERNAL_HTTP_MAX_RETRIES + 1)
+        data: Optional[Dict[str, Any]] = None
+        for attempt in range(max_attempts):
+            try:
+                async with _HTTP_SEMAPHORE:
+                    async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=self.timeout_s) as client:
+                        resp = await client.get(url, params=params)
+                        resp.raise_for_status()
+                        data = resp.json()
+                break
+            except Exception:
+                if attempt + 1 < max_attempts:
+                    await asyncio.sleep(0.25 * (attempt + 1))
+                else:
+                    metrics_registry.record_provider_failure("osrm")
+                    logger.warning("OSRM routing provider failed after retries")
+                    raise
 
-        if data.get("code") != "Ok" or not data.get("routes"):
-            raise RuntimeError(f"OSRM routing failed: {data.get('message') or data.get('code')}")
+        if (data or {}).get("code") != "Ok" or not (data or {}).get("routes"):
+            metrics_registry.record_provider_failure("osrm")
+            raise RuntimeError("OSRM routing returned non-Ok response")
 
         routes_out: List[Dict[str, Any]] = []
-        for idx, rt in enumerate(data["routes"]):
+        for idx, rt in enumerate((data or {})["routes"]):
             steps = []
             for leg in rt.get("legs", []):
                 for st in leg.get("steps", []):

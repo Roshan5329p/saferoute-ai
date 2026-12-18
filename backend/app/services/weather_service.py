@@ -1,15 +1,23 @@
-"""Live Weather Service backed by Open-Meteo with MongoDB 15-minute spatial cell caching."""
+"""Live Weather Service backed by Open-Meteo with bounded retries, concurrency cap, and MongoDB cache."""
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 import httpx
 
+from backend.app.config import get_settings
+from backend.app.observability import metrics_registry
+
+logger = logging.getLogger("saferoute.weather")
+
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 CACHE_TTL_MINUTES = 15
 USER_AGENT = "SafeRouteAI-Weather/1.0"
+_HTTP_SEMAPHORE = asyncio.Semaphore(6)
 
 
 def map_wmo_to_canonical(wmo_code: Optional[int], rain_mm: float = 0.0) -> str:
@@ -41,6 +49,7 @@ class WeatherService:
         return f"{round(lat, 2):.2f}:{round(lon, 2):.2f}"
 
     async def get_weather(self, db: Any, lat: float, lon: float) -> Dict[str, Any]:
+        settings = get_settings()
         key = self.cell_key(lat, lon)
         now = datetime.now(timezone.utc)
 
@@ -62,25 +71,39 @@ class WeatherService:
                     out.pop("location", None)
                     return out
 
-        params = {
+        params: Dict[str, float | str] = {
             "latitude": round(lat, 4),
             "longitude": round(lon, 4),
             "current": "temperature_2m,precipitation,rain,weather_code,visibility,is_day",
             "timezone": "UTC",
         }
-        try:
-            async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=self.timeout_s) as client:
-                resp = await client.get(OPEN_METEO_URL, params=params)
-                resp.raise_for_status()
-                payload = resp.json()
-        except Exception as exc:
-            # Never invent live weather when Open-Meteo is unavailable
+        payload: Optional[Dict[str, Any]] = None
+        last_failed = False
+        max_attempts = max(1, settings.EXTERNAL_HTTP_MAX_RETRIES + 1)
+        for attempt in range(max_attempts):
+            try:
+                async with _HTTP_SEMAPHORE:
+                    async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}, timeout=self.timeout_s) as client:
+                        resp = await client.get(OPEN_METEO_URL, params=params)
+                        resp.raise_for_status()
+                        payload = resp.json()
+                last_failed = False
+                break
+            except Exception:
+                last_failed = True
+                if attempt + 1 < max_attempts:
+                    await asyncio.sleep(0.2 * (attempt + 1))
+
+        if last_failed or payload is None:
+            metrics_registry.record_provider_failure("open-meteo")
+            logger.warning("Open-Meteo weather request failed for cell=%s", key)
+            # Never invent live weather or leak raw exception details to clients
             return {
                 "status": "unavailable",
                 "cache_hit": False,
                 "cell_key": key,
                 "source": "open-meteo",
-                "error": str(exc),
+                "error": "Live weather service unavailable.",
                 "observed_at_utc": now.isoformat(),
             }
 

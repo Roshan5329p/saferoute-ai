@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import shap
 from sklearn.compose import ColumnTransformer
+from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
     accuracy_score,
@@ -28,7 +29,7 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import StratifiedGroupKFold
+from sklearn.model_selection import GroupShuffleSplit, StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
@@ -41,6 +42,11 @@ from ml.src.codebooks import (
     STATS19_ALL_MODEL_FEATURES,
     STATS19_MODEL_CATEGORICAL_FEATURES,
     STATS19_MODEL_NUMERIC_FEATURES,
+)
+from ml.src.metrics_utils import (
+    compute_multiclass_brier,
+    compute_top_label_ece,
+    fatal_false_negative_breakdown,
 )
 
 ML_ROOT = Path(__file__).resolve().parent.parent
@@ -104,6 +110,9 @@ def _evaluate(y_true: np.ndarray, y_pred: np.ndarray, y_prob: np.ndarray) -> Dic
         "high_risk_recall": per_class["HIGH"]["recall"],
         "ksi_roc_auc": round(ksi_auc, 4),
         "ksi_recall": round(ksi_recall, 4),
+        "brier_score_multiclass": compute_multiclass_brier(y_true, y_prob, num_classes=3),
+        "top_label_ece": compute_top_label_ece(y_true, y_prob, n_bins=10),
+        "fatal_false_negatives": fatal_false_negative_breakdown(y_true, y_pred),
         "per_class": per_class,
         "confusion_matrix_labels": SEVERITY_ORDER,
         "confusion_matrix": cm,
@@ -163,7 +172,7 @@ def _compute_global_shap(pipe: Pipeline, X_sample: pd.DataFrame) -> List[Dict[st
         mean_abs = np.mean(np.abs(shap_vals), axis=0)
         high_abs = mean_abs
 
-    items = [
+    items: List[Dict[str, Any]] = [
         {
             "feature": str(fn),
             "mean_abs_shap": round(float(m), 5),
@@ -171,7 +180,7 @@ def _compute_global_shap(pipe: Pipeline, X_sample: pd.DataFrame) -> List[Dict[st
         }
         for fn, m, h in zip(feature_names, mean_abs, high_abs)
     ]
-    items.sort(key=lambda x: x["mean_abs_shap"], reverse=True)
+    items.sort(key=lambda x: float(x["mean_abs_shap"]), reverse=True)
     return items[:15]
 
 
@@ -191,7 +200,7 @@ def train_and_evaluate() -> Dict[str, Any]:
 
     print(f"[STATS19] Train (2023): {len(train_df):,} | Temporal Holdout Test (2024): {len(test_df):,}")
 
-    specs = {
+    specs: Dict[str, Dict[str, Any]] = {
         "decision_tree": {
             "use_sw": False,
             "factory": lambda: DecisionTreeClassifier(
@@ -206,7 +215,7 @@ def train_and_evaluate() -> Dict[str, Any]:
                 min_samples_leaf=15,
                 class_weight="balanced_subsample",
                 random_state=RANDOM_STATE,
-                n_jobs=-1,
+                n_jobs=1,
             ),
         },
         "xgboost": {
@@ -221,7 +230,7 @@ def train_and_evaluate() -> Dict[str, Any]:
                 num_class=3,
                 eval_metric="mlogloss",
                 random_state=RANDOM_STATE,
-                n_jobs=-1,
+                n_jobs=1,
             ),
         },
     }
@@ -255,6 +264,25 @@ def train_and_evaluate() -> Dict[str, Any]:
     winner_pipe = fitted[winner_name]
     print(f"[WINNER-AUX] Selected {winner_name}")
 
+    baselines: Dict[str, Any] = {}
+    for strat in ("most_frequent", "stratified"):
+        dummy = Pipeline([("prep", _build_preprocessor()), ("clf", DummyClassifier(strategy=strat, random_state=RANDOM_STATE))])
+        dummy.fit(X_train, y_train)
+        baselines[f"dummy_{strat}"] = _evaluate(y_test, dummy.predict(X_test), dummy.predict_proba(X_test))
+
+    gss = GroupShuffleSplit(n_splits=1, test_size=0.20, random_state=RANDOM_STATE)
+    sp_tr, sp_te = next(gss.split(X_train, y_train, groups_train))
+    sp_pipe = Pipeline([("prep", _build_preprocessor()), ("clf", specs[winner_name]["factory"]())])
+    if specs[winner_name]["use_sw"]:
+        sp_pipe.fit(X_train.iloc[sp_tr], y_train[sp_tr], clf__sample_weight=compute_sample_weight("balanced", y_train[sp_tr]))
+    else:
+        sp_pipe.fit(X_train.iloc[sp_tr], y_train[sp_tr])
+    spatial_holdout_metrics = _evaluate(
+        y_train[sp_te], sp_pipe.predict(X_train.iloc[sp_te]), sp_pipe.predict_proba(X_train.iloc[sp_te])
+    )
+    spatial_holdout_metrics["held_out_districts"] = int(groups_train.iloc[sp_te].nunique())
+    spatial_holdout_metrics["held_out_rows"] = int(len(sp_te))
+
     shap_sample = X_train.sample(n=min(1000, len(X_train)), random_state=RANDOM_STATE)
     shap_global = _compute_global_shap(winner_pipe, shap_sample)
 
@@ -276,11 +304,17 @@ def train_and_evaluate() -> Dict[str, Any]:
             "test_year": 2024,
         },
         "candidate_models": results,
+        "baselines": baselines,
         "winner_test_metrics": results[winner_name]["temporal_test_metrics"],
+        "winner_spatial_holdout_metrics": spatial_holdout_metrics,
         "winner_shap_global_top15": shap_global,
         "trained_at_utc": trained_at,
     }
 
+    known_categories = {
+        col: sorted(str(v) for v in X_train[col].dropna().unique().tolist())
+        for col in STATS19_MODEL_CATEGORICAL_FEATURES
+    }
     metadata_payload = {
         "version": MODEL_VERSION,
         "algorithm": winner_name,
@@ -297,6 +331,12 @@ def train_and_evaluate() -> Dict[str, Any]:
         "categorical_features": STATS19_MODEL_CATEGORICAL_FEATURES,
         "numeric_features": STATS19_MODEL_NUMERIC_FEATURES,
         "all_features": STATS19_ALL_MODEL_FEATURES,
+        "known_categories": known_categories,
+        "calibration_status": "uncalibrated",
+        "safety_fitness": {
+            "fit_for_autonomous_safety_gating": False,
+            "recommended_use": "cross_domain_research_benchmark_only",
+        },
         "transformed_feature_names": list(winner_pipe.named_steps["prep"].get_feature_names_out()),
         "trained_at_utc": trained_at,
     }

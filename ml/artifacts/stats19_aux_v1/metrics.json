@@ -22,6 +22,16 @@
         "high_risk_recall": 0.6491,
         "ksi_roc_auc": 0.5922,
         "ksi_recall": 0.5762,
+        "brier_score_multiclass": 0.6247,
+        "top_label_ece": 0.1224,
+        "fatal_false_negatives": {
+          "fatal_support": 1864,
+          "fatal_true_positive": 1210,
+          "fatal_predicted_low": 367,
+          "fatal_predicted_medium": 287,
+          "fatal_missed_total": 654,
+          "fatal_missed_rate": 0.3509
+        },
         "per_class": {
           "LOW": {
             "precision": 0.7949,
@@ -80,6 +90,16 @@
         "high_risk_recall": 0.5494,
         "ksi_roc_auc": 0.6075,
         "ksi_recall": 0.5042,
+        "brier_score_multiclass": 0.584,
+        "top_label_ece": 0.1091,
+        "fatal_false_negatives": {
+          "fatal_support": 1864,
+          "fatal_true_positive": 1024,
+          "fatal_predicted_low": 463,
+          "fatal_predicted_medium": 377,
+          "fatal_missed_total": 840,
+          "fatal_missed_rate": 0.4506
+        },
         "per_class": {
           "LOW": {
             "precision": 0.7945,
@@ -126,35 +146,45 @@
     },
     "xgboost": {
       "cv_metrics": {
-        "spatial_district_cv_macro_f1": 0.3564,
-        "spatial_district_cv_high_recall": 0.4769,
-        "selection_score": 0.3926
+        "spatial_district_cv_macro_f1": 0.3582,
+        "spatial_district_cv_high_recall": 0.4785,
+        "selection_score": 0.3943
       },
       "temporal_test_metrics": {
-        "accuracy": 0.5221,
+        "accuracy": 0.5218,
         "macro_f1": 0.3468,
-        "weighted_f1": 0.5798,
-        "roc_auc_ovr_macro": 0.6345,
-        "high_risk_recall": 0.5821,
+        "weighted_f1": 0.5794,
+        "roc_auc_ovr_macro": 0.6346,
+        "high_risk_recall": 0.5832,
         "ksi_roc_auc": 0.6102,
-        "ksi_recall": 0.5523,
+        "ksi_recall": 0.5529,
+        "brier_score_multiclass": 0.5987,
+        "top_label_ece": 0.0709,
+        "fatal_false_negatives": {
+          "fatal_support": 1864,
+          "fatal_true_positive": 1087,
+          "fatal_predicted_low": 409,
+          "fatal_predicted_medium": 368,
+          "fatal_missed_total": 777,
+          "fatal_missed_rate": 0.4168
+        },
         "per_class": {
           "LOW": {
             "precision": 0.7978,
-            "recall": 0.6066,
-            "f1": 0.6892,
+            "recall": 0.6059,
+            "f1": 0.6887,
             "support": 85715
           },
           "MEDIUM": {
-            "precision": 0.2942,
-            "recall": 0.2554,
-            "f1": 0.2735,
+            "precision": 0.2932,
+            "recall": 0.2564,
+            "f1": 0.2736,
             "support": 27576
           },
           "HIGH": {
-            "precision": 0.0417,
-            "recall": 0.5821,
-            "f1": 0.0778,
+            "precision": 0.0419,
+            "recall": 0.5832,
+            "f1": 0.0782,
             "support": 1864
           }
         },
@@ -165,22 +195,146 @@
         ],
         "confusion_matrix": [
           [
-            51998,
-            16534,
-            17183
+            51932,
+            16675,
+            17108
           ],
           [
-            12764,
-            7044,
-            7768
+            12755,
+            7070,
+            7751
           ],
           [
-            415,
-            364,
-            1085
+            409,
+            368,
+            1087
           ]
         ]
       }
+    }
+  },
+  "baselines": {
+    "dummy_most_frequent": {
+      "accuracy": 0.7443,
+      "macro_f1": 0.2845,
+      "weighted_f1": 0.6353,
+      "roc_auc_ovr_macro": 0.5,
+      "high_risk_recall": 0.0,
+      "ksi_roc_auc": 0.5,
+      "ksi_recall": 0.0,
+      "brier_score_multiclass": 0.5113,
+      "top_label_ece": 0.2557,
+      "fatal_false_negatives": {
+        "fatal_support": 1864,
+        "fatal_true_positive": 0,
+        "fatal_predicted_low": 1864,
+        "fatal_predicted_medium": 0,
+        "fatal_missed_total": 1864,
+        "fatal_missed_rate": 1.0
+      },
+      "per_class": {
+        "LOW": {
+          "precision": 0.7443,
+          "recall": 1.0,
+          "f1": 0.8534,
+          "support": 85715
+        },
+        "MEDIUM": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 27576
+        },
+        "HIGH": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 1864
+        }
+      },
+      "confusion_matrix_labels": [
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+      ],
+      "confusion_matrix": [
+        [
+          85715,
+          0,
+          0
+        ],
+        [
+          27576,
+          0,
+          0
+        ],
+        [
+          1864,
+          0,
+          0
+        ]
+      ]
+    },
+    "dummy_stratified": {
+      "accuracy": 0.6181,
+      "macro_f1": 0.3322,
+      "weighted_f1": 0.6152,
+      "roc_auc_ovr_macro": 0.4999,
+      "high_risk_recall": 0.0102,
+      "ksi_roc_auc": 0.5015,
+      "ksi_recall": 0.2471,
+      "brier_score_multiclass": 0.7638,
+      "top_label_ece": 0.3819,
+      "fatal_false_negatives": {
+        "fatal_support": 1864,
+        "fatal_true_positive": 19,
+        "fatal_predicted_low": 1389,
+        "fatal_predicted_medium": 456,
+        "fatal_missed_total": 1845,
+        "fatal_missed_rate": 0.9898
+      },
+      "per_class": {
+        "LOW": {
+          "precision": 0.7451,
+          "recall": 0.7559,
+          "f1": 0.7504,
+          "support": 85715
+        },
+        "MEDIUM": {
+          "precision": 0.2402,
+          "recall": 0.231,
+          "f1": 0.2355,
+          "support": 27576
+        },
+        "HIGH": {
+          "precision": 0.0114,
+          "recall": 0.0102,
+          "f1": 0.0107,
+          "support": 1864
+        }
+      },
+      "confusion_matrix_labels": [
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+      ],
+      "confusion_matrix": [
+        [
+          64789,
+          19699,
+          1227
+        ],
+        [
+          20777,
+          6371,
+          428
+        ],
+        [
+          1389,
+          456,
+          19
+        ]
+      ]
     }
   },
   "winner_test_metrics": {
@@ -191,6 +345,16 @@
     "high_risk_recall": 0.6491,
     "ksi_roc_auc": 0.5922,
     "ksi_recall": 0.5762,
+    "brier_score_multiclass": 0.6247,
+    "top_label_ece": 0.1224,
+    "fatal_false_negatives": {
+      "fatal_support": 1864,
+      "fatal_true_positive": 1210,
+      "fatal_predicted_low": 367,
+      "fatal_predicted_medium": 287,
+      "fatal_missed_total": 654,
+      "fatal_missed_rate": 0.3509
+    },
     "per_class": {
       "LOW": {
         "precision": 0.7949,
@@ -233,6 +397,69 @@
         1210
       ]
     ]
+  },
+  "winner_spatial_holdout_metrics": {
+    "accuracy": 0.4987,
+    "macro_f1": 0.3243,
+    "weighted_f1": 0.5715,
+    "roc_auc_ovr_macro": 0.5958,
+    "high_risk_recall": 0.5169,
+    "ksi_roc_auc": 0.5934,
+    "ksi_recall": 0.5731,
+    "brier_score_multiclass": 0.6082,
+    "top_label_ece": 0.0643,
+    "fatal_false_negatives": {
+      "fatal_support": 354,
+      "fatal_true_positive": 183,
+      "fatal_predicted_low": 89,
+      "fatal_predicted_medium": 82,
+      "fatal_missed_total": 171,
+      "fatal_missed_rate": 0.4831
+    },
+    "per_class": {
+      "LOW": {
+        "precision": 0.817,
+        "recall": 0.5721,
+        "f1": 0.673,
+        "support": 18828
+      },
+      "MEDIUM": {
+        "precision": 0.2551,
+        "recall": 0.2366,
+        "f1": 0.2455,
+        "support": 5296
+      },
+      "HIGH": {
+        "precision": 0.0287,
+        "recall": 0.5169,
+        "f1": 0.0543,
+        "support": 354
+      }
+    },
+    "confusion_matrix_labels": [
+      "LOW",
+      "MEDIUM",
+      "HIGH"
+    ],
+    "confusion_matrix": [
+      [
+        10771,
+        3577,
+        4480
+      ],
+      [
+        2323,
+        1253,
+        1720
+      ],
+      [
+        89,
+        82,
+        183
+      ]
+    ],
+    "held_out_districts": 71,
+    "held_out_rows": 24478
   },
   "winner_shap_global_top15": [
     {
@@ -311,5 +538,5 @@
       "high_risk_mean_abs_shap": 0.0045
     }
   ],
-  "trained_at_utc": "2026-12-18T07:12:53.952923+00:00"
+  "trained_at_utc": "2026-12-18T08:40:19.859618+00:00"
 }
